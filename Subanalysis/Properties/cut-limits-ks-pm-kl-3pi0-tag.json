@@ -1,0 +1,50 @@
+{
+  "analysisCode": 4,
+  "analysisDescription": "This analysis applies cuts for the KS->pi+pi- decay and tag KL->3pi0 control sample",
+  "listOfCuts": {
+    "THREE_PI0_CONTROL_SAMPLE_TAG": [
+      {
+        "order": 0,
+        "cutDescription": "Error of 6 photon trilateration",
+        "cutId": "bestErrorSixGamma",
+        "cutType": "O",
+        "cutValue": 2000,
+        "cutCondition": "<="
+      },
+      {
+        "order": 1,
+        "cutDescription": "K->3pi0 decay invariant mass.",
+        "cutId": "InvMassKne",
+        "cutType": "T",
+        "cutValue": 2.637,
+        "cutCondition": "<="
+      }
+    ],
+    "THREE_PI0_SIGNAL_SAMPLE_TAG_WITH_SIGNAL_SELECTION": [
+      {
+        "order": 0,
+        "cutDescription": "Error of 6 photon trilateration",
+        "cutId": "bestErrorSixGamma",
+        "cutType": "O",
+        "cutValue": 2000,
+        "cutCondition": "<="
+      },
+      {
+        "order": 1,
+        "cutDescription": "K->3pi0 decay invariant mass.",
+        "cutId": "InvMassKne",
+        "cutType": "T",
+        "cutValue": 120,
+        "cutCondition": "<="
+      },
+      {
+        "order": 2,
+        "cutDescription": "K->pi+pi- decay invariant mass.",
+        "cutId": "InvMassKch",
+        "cutType": "T",
+        "cutValue": 2.427,
+        "cutCondition": "<="
+      }
+    ]
+  }
+}

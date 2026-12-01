@@ -78,6 +78,7 @@ public:
         bool omegaKinFit = false;
         bool pmKinFit = false;
         bool neuKinFit = false;
+        bool threePi0KinFit = false;
         bool triangleReconstruction = true;
         bool photonPairing = true;
         bool kaonProperTimes = true;

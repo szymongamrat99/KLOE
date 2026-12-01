@@ -401,6 +401,7 @@ namespace KLOE
         nv = 0,
         ntv = 0,
         mctruth_int = 0,
+        mctruth = 0,
         errFlag = 0,
         errFlagKS = 0,
         errFlagKL = 0,
@@ -556,6 +557,7 @@ namespace KLOE
         trkOmegaFit[2],
         Knerec,
         Knereclor,
+        KnerecSix,
         ipOmegaFit,
         pxtv,
         pytv,
@@ -644,6 +646,7 @@ namespace KLOE
       KchrecKSTwoBody.resize(10, 0.0);
       KchrecKLTwoBody.resize(10, 0.0);
       Knerec.resize(10, 0.0);
+      KnerecSix.resize(10, 0.0);
       Knereclor.resize(10, 0.0);
       KnerecTriangle.resize(10, 0.0);
       g4takenTriKinFit.resize(4, 0);
@@ -791,6 +794,10 @@ namespace KLOE
       pi01PMFit.resize(6, 0.0);
       pi02PMFit.resize(6, 0.0);
       KnereclorNeutralFit.resize(10, 0.0);
+
+      Kchmc.resize(10, 0.0);
+      Knemc.resize(10, 0.0);
+      ipmc.resize(3, 0.0);
       
     };
 
@@ -807,6 +814,7 @@ namespace KLOE
       KchrecKLTwoBody.clear();
       KchrecKSTwoBody.clear();
       Knerec.clear();
+      KnerecSix.clear();
       Knereclor.clear();
       g4takenTriKinFit.clear();
       g6takenSix.clear();
@@ -953,6 +961,14 @@ namespace KLOE
       photonNeutralFit[2].clear();
       photonNeutralFit[3].clear();
 
+      Kchmc.clear();
+      Knemc.clear();
+      ipmc.clear();
+
+      CurvMC.clear();
+      PhivMC.clear();
+      CotvMC.clear();
+
       minv4gam = 0.0;
       minv4gamTriangle = 0.0;
       minv4gamPMFit = 0.0;
@@ -965,6 +981,7 @@ namespace KLOE
       other_flag = 0;
       isr_flag = 0;
       mctruth_int = 0;
+      mctruth = 0;
       mcflag = 0;
       has_ks_pm = 0;
       has_kl_pm = 0;

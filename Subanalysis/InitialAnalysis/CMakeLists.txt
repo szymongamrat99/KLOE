@@ -3,7 +3,10 @@
 # Deklarujemy bibliotekę dla Analizy A
 add_library(InitialAnalysis SHARED 
             app/initialanalysis_main.cpp 
-            src/initanalysis_full.cpp )
+            src/initanalysis_full.cpp 
+            src/analysis_ks_pm_tag_3pi0_control_sample.cpp
+            inc/auxiliary_methods.cpp
+            inc/AnalysisSegments.cpp)
 
 # Poinformuj, gdzie są nagłówki dla tej biblioteki.
 # PUBLIC: oznacza, że katalog z nagłówkami (tu: bieżący katalog, '.') będzie
