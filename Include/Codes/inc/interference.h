@@ -174,9 +174,12 @@ namespace KLOE
     //////////////////////////////////////////////////////////////////////////////////////////////////////
 
     Double_t interf_function(const Double_t x, Int_t check = 1, const Double_t *par = 0);
+    Double_t interf_function_symmetric(const Double_t x, Int_t check = 1, const Double_t *par = 0);
     Double_t double_exponential(const Double_t x, Int_t check = 1, const Double_t *par = 0);
+    Double_t double_exponential_symmetric(const Double_t x, Int_t check = 1, const Double_t *par = 0);
 
     Double_t fit_function(const Double_t x, Int_t check = 1, const Double_t *par = 0);
+    Double_t fit_function_symmetric(const Double_t x, Int_t check = 1, const Double_t *par = 0);
 
     Double_t interf_chi2_split(const Double_t *xx);
     Double_t interf_chi2_excluded(const Double_t *xx);
