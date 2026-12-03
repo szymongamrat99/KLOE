@@ -77,8 +77,8 @@
       "regeneration": true
     },
     "crossChannelMeanWeights": {
-      "threePi0FromKsPm": false,
-      "semileptonicFromKs00": false
+      "threePi0FromKsPm": true,
+      "semileptonicFromKs00": true
     },
     "signalComponents": {
       "ks_pm": {
@@ -100,10 +100,10 @@
         "ratioSpline": "spline_2"
       },
       "ks_00": {
-        "enabled": false,
+        "enabled": true,
         "correctionFile": "config/efficiency_purity_plots/k_00_correction_factors.root",
-        "correctionHistogram": "correction_factors/h0_distribution_rebinned",
-        "correctionSpline": "correction_factors/h0_spline3_0",
+        "correctionHistogram": "correction_factors/h1_distribution_rebinned",
+        "correctionSpline": "correction_factors/h1_spline3_0",
         "useCorrectionSpline": true,
         "ratioFile": "",
         "ratioSpline": ""
@@ -151,7 +151,7 @@
       "limitLower": 100.0,
       "limitUpper": 100.0,
       "step": 1e-4,
-      "fixed": true
+      "fixed": false
     },
     "Im": {
       "enabled": true,

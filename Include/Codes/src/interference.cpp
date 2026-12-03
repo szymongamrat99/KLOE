@@ -72,46 +72,127 @@ namespace KLOE
     return (std::pow(Epsilon, 2) / (2. * Gamma)) * Value * 100000;
   }
 
+  Double_t interference::interf_function_symmetric(const Double_t x, Int_t check, const Double_t *par)
+  {
+    Double_t Value = 0;
+    Double_t Epsilon = 0, RePart = 0, Dphi = 0, TauKs = 0, TauKl = 0, MassDiff = 0;
+    Double_t ImPart = 0, GammaKl = 0, GammaKs = 0, Gamma = 0, DMass = 0;
+
+    Double_t dt = x;
+
+    // Parameters from PDG2023
+
+    Epsilon = PhysicsConstants::mod_epsilon;
+    TauKs = PhysicsConstants::tau_S_nonCPT;                                   // PDG fit not assuming CPT (s)
+    TauKl = PhysicsConstants::tau_L;                                          // Kl mean life (s)
+    MassDiff = PhysicsConstants::delta_mass_nonCPT;                           // M(Kl)-M(Ks) ( (h/2pi)s-1 ):
+
+    if (check == 0)
+    {
+      // Pobieramy indeksy
+      Int_t idxRe = fParamIndices["Re"];
+
+      // Jeśli indeks jest poprawny (nie -1), bierzemy wartość z minimizera.
+      // W przeciwnym razie bierzemy 0.0 (lub inną wartość domyślną).
+      RePart = (idxRe != -1) ? par[idxRe] : 0.0;
+    }
+    else
+    {
+      RePart = PhysicsConstants::Re;
+    }
+
+    // All parameters are calculated taking into account that DT is in TauKs units
+    GammaKs = 1.;
+    GammaKl = TauKs / TauKl;
+    Gamma = GammaKs + GammaKl;
+    DMass = MassDiff * TauKs;
+
+
+    Value = (1. + 2. * RePart) * (exp(-GammaKl * abs(dt)) +
+                                  exp(-GammaKs * abs(dt)) -
+              2. * exp(-0.5 * Gamma * abs(dt)) * cos(DMass * abs(dt)));
+
+    return (std::pow(Epsilon, 2) / (2. * Gamma)) * Value * 100000;
+  }
+
   Double_t interference::double_exponential(const Double_t x, Int_t check, const Double_t *par)
   {
+    // Constants taken from mdfign.cin --> geanfi
     Double_t tau_S_org = 0.0587;
     Double_t tau_L_org = 49.75;
 
     Double_t gammaS = 1.0;                   // Wartość gamma_S do ustawienia zakresów
     Double_t gammaL = tau_S_org / tau_L_org; // Wartość gamma_L do ustawienia zakresów
+    Double_t gamma = gammaS + gammaL;
+
+    Double_t br_ks_00 = 0.30687;
+    Double_t br_ks_pm = 0.69196;
+    Double_t br_kl_00 = 0.000883;
+    Double_t br_kl_pm = 0.001963;
+
+    Double_t br_ks_pm_kl_00 = br_ks_pm * br_kl_00;
+    Double_t br_ks_00_kl_pm = br_ks_00 * br_kl_pm;
+
+    Double_t weight_A = br_ks_pm_kl_00 / (br_ks_pm_kl_00 + br_ks_00_kl_pm);
+    Double_t weight_B = br_ks_00_kl_pm / (br_ks_pm_kl_00 + br_ks_00_kl_pm);
 
     Double_t dt = x * PhysicsConstants::tau_S_nonCPT / tau_S_org;
-
-    Double_t RePart = 0;
-
-    if (check == 0)
-    {
-      RePart = par[fParamIndices["Re"]];
-    }
-    else
-    {
-      RePart = 0.0;
-    }
 
     Double_t value = 0.;
 
     if (dt >= 0)
     {
-      value = (1. + 2. * RePart) * exp(-gammaL * dt) +
-              (1. - 4. * RePart) * exp(-gammaS * dt);
+      value = ( weight_A * exp(-dt * gammaS) + 
+                weight_B * exp(-dt * gammaL));
     }
     else
     {
-      value = (1. + 2. * RePart) * exp(-gammaS * std::abs(dt)) +
-              (1. - 4. * RePart) * exp(-gammaL * std::abs(dt));
+      value = exp(-gammaS * std::abs(dt)) * weight_B +
+              exp(-gammaL * std::abs(dt)) * weight_A;
     }
 
-    return value;
+    return (gammaS * gammaL / gamma) * value;
+  }
+
+  Double_t interference::double_exponential_symmetric(const Double_t x, Int_t check, const Double_t *par)
+  {
+    // Constants taken from mdfign.cin --> geanfi
+    Double_t tau_S_org = 0.0587;
+    Double_t tau_L_org = 49.75;
+
+    Double_t gammaS = 1.0;                   // Wartość gamma_S do ustawienia zakresów
+    Double_t gammaL = tau_S_org / tau_L_org; // Wartość gamma_L do ustawienia zakresów
+    Double_t gamma = gammaS + gammaL;
+
+    Double_t weight_A = 0.5;
+    Double_t weight_B = 0.5;
+
+    Double_t dt = x * PhysicsConstants::tau_S_nonCPT / tau_S_org;
+
+    Double_t value = 0.;
+
+    if (dt >= 0)
+    {
+      value = ( weight_A * exp(-dt * gammaS) + 
+                weight_B * exp(-dt * gammaL));
+    }
+    else
+    {
+      value = exp(-gammaS * std::abs(dt)) * weight_B +
+              exp(-gammaL * std::abs(dt)) * weight_A;
+    }
+
+    return (gammaS * gammaL / gamma) * value;
   }
 
   Double_t interference::fit_function(const Double_t x, Int_t check, const Double_t *par)
   {
     return interf_function(x, check, par) / double_exponential(x, 1, par);
+  }
+
+  Double_t interference::fit_function_symmetric(const Double_t x, Int_t check, const Double_t *par)
+  {
+    return interf_function_symmetric(x, check, par) / double_exponential_symmetric(x, 1, par);
   }
 
   ////////////////////////////////////////////////////////////////////////////////////////////////////////
