@@ -4,6 +4,7 @@
 #include <vector> // for std::vector and other dynamic stuff
 #include <algorithm>
 #include <utility> // for std::swap
+#include <cmath>
 
 #include <TMath.h>
 #include <TMatrixD.h>
@@ -180,6 +181,8 @@ namespace KLOE
     ErrorHandling::ErrorLogs &_logger;
 
     ErrorHandling::ErrorCodes _err_code = ErrorHandling::ErrorCodes::NO_ERROR;
+    Bool_t _lastFitConverged = false;
+    ErrorHandling::ErrorCodes _lastFitError = ErrorHandling::ErrorCodes::NO_ERROR;
 
     std::vector<TF1> _constraints;
     Double_t _value_min;
@@ -188,6 +191,11 @@ namespace KLOE
 
     std::string
         _mode;
+
+    bool HasValidConvergenceThreshold() const
+    {
+      return std::isfinite(_CHISQRSTEP) && _CHISQRSTEP > 0.;
+    }
 
     Double_t AdjustCyclicalVar(Double_t angleCorrected, Double_t angleOriginal);
 
@@ -205,6 +213,8 @@ namespace KLOE
     Int_t ConstraintSet(std::vector<TF1 *> ConstrSet);
 
     Double_t FitFunction(Double_t bunchCorr = 0);
+    Bool_t LastFitConverged() const { return _lastFitConverged; }
+    ErrorHandling::ErrorCodes LastFitError() const { return _lastFitError; }
 
     void GetResults(TVectorD &X, TMatrixD &V, TVectorD &X_init, TMatrixD &V_init, std::vector<Double_t> &ipFit, std::vector<Double_t> photonFit[4], std::vector<Double_t> &KnerecFit, std::vector<Double_t> &phiFit);
     void GetResults(TVectorD &X, TMatrixD &V, TVectorD &X_init, TMatrixD &V_init, std::vector<Double_t> trkFit[2], std::vector<Double_t> &KchrecFit, std::vector<Double_t> &KchboostFit, std::vector<Double_t> &ipFit, std::vector<Double_t> photonFit[4], std::vector<Double_t> &KnerecFit, std::vector<Double_t> &KnereclorFit);

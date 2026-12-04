@@ -5,9 +5,12 @@
 #include <GeneratedVariables.h>
 #include <NeutralReconstruction.h>
 #include <charged_mom.h>
+#include <signalKinFit.h>
+#include <threePi0KinFit.h>
 #include <trilaterationKinFit.h>
 
 #include <const.h>
+#include <cstddef>
 
 enum class StageStatus
 {
@@ -56,6 +59,52 @@ enum class ChargedHypothesis
   PION_MUON = 3
 };
 
+struct TriangleResult
+{
+  StageResult stage;
+  // Indices into neutralCluList, not one-based cluster numbers.
+  std::vector<Int_t> indices;
+  std::vector<Double_t> kaon = std::vector<Double_t>(10, 0.);
+  // Only entries 0..3 are filled; the all-clusters method does not fill kaon[9].
+  std::vector<Double_t> photons[4] = {
+      std::vector<Double_t>(8, 0.), std::vector<Double_t>(8, 0.),
+      std::vector<Double_t>(8, 0.), std::vector<Double_t>(8, 0.)};
+  std::vector<Double_t> residuals;
+  Double_t mass = 0.;
+  Double_t residualSum = 0.;
+};
+
+struct CombinedFitUncertainties
+{
+  std::vector<Double_t> tracks[2], chargedVertex, neutralVertex, bhabhaVertex;
+};
+
+template <std::size_t PhotonCount>
+struct CombinedFitResult
+{
+  StageResult stage;
+  StageResult pullsStage;
+  std::vector<Double_t> parameters, errors, fittedParameters, fittedErrors;
+  std::vector<Double_t> tracks[2], chargedKaon, chargedKaonBoost, ip;
+  std::vector<Double_t> photons[PhotonCount], neutralKaon, neutralKaonLorentz, pulls;
+  Double_t chi2 = 0.;
+};
+
+using SignalFitResult = CombinedFitResult<4>;
+using ThreePi0FitResult = CombinedFitResult<6>;
+
+struct PhotonPairingResult
+{
+  StageResult stage;
+  // Consecutive pairs are indices into the supplied photon vector.
+  std::vector<Int_t> indices;
+  // Pairing reconstructs four-momenta, not pion or omega vertices.
+  std::vector<KLOE::neutralParticle> pions;
+  KLOE::neutralParticle omega;
+  Int_t omegaPionIndex = -1;
+  Double_t score = 0.;
+};
+
 class AnalysisSegments
 {
 public:
@@ -91,9 +140,43 @@ public:
   StageResult ChargedQmiss(const ChargedCandidate &candidate, const StageResult &boost,
                            const std::vector<Double_t> &boosted, Double_t &qmiss);
 
+  TriangleResult ReconstructTriangle(const StageResult &fourGamma,
+                                    const StageResult &boost, const std::vector<Double_t> &boosted,
+                                    const StageResult &ipStage, const std::vector<Double_t> &ip);
+  TriangleResult ReconstructTriangleAllClusters(const StageResult &preselection,
+                                               const StageResult &boost, const std::vector<Double_t> &boosted,
+                                               const StageResult &ipStage, const std::vector<Double_t> &ip);
+  SignalFitResult FitSignal(KLOE::SignalKinFit &fit, const ChargedCandidate &charged,
+                            const TriangleResult &neutral, const CombinedFitUncertainties &uncertainties);
+  ThreePi0FitResult FitThreePi0(KLOE::ThreePi0KinFit &fit, const ChargedCandidate &charged,
+                                const StageResult &sixGamma, const KLOE::kaonNeutral &neutral,
+                                const CombinedFitUncertainties &uncertainties);
+  PhotonPairingResult PairPhotonsToPi0(const StageResult &photonsStage,
+                                       const std::vector<std::vector<Double_t>> &photons);
+  PhotonPairingResult PairPhotonsToOmega(const StageResult &photonsStage,
+                                         const std::vector<std::vector<Double_t>> &photons,
+                                         const StageResult &chargedStage,
+                                         const std::vector<std::vector<Double_t>> &chargedTracks);
+
 private:
   StageResult ValidateChargedInputs(const ChargedInputs &inputs);
   ChargedCandidate ReconstructKSL(ChargedInputs &inputs, Int_t kaonFlag, Int_t excludedVertex);
+  StageResult ValidateTriangleInputs(const StageResult &neutral, const StageResult &boost,
+                                     const std::vector<Double_t> &boosted, const StageResult &ipStage,
+                                     const std::vector<Double_t> &ip);
+  StageResult ValidateSelectedClusters(const std::vector<Int_t> &indices);
+  PhotonPairingResult PairPhotons(const StageResult &photonsStage,
+                                  const std::vector<std::vector<Double_t>> &photons,
+                                  const StageResult &chargedStage,
+                                  const std::vector<std::vector<Double_t>> &chargedTracks,
+                                  bool withOmega);
+  template <std::size_t PhotonCount, typename Fit>
+  CombinedFitResult<PhotonCount> FitCombined(Fit &fit, const ChargedCandidate &charged,
+                                             const StageResult &neutralStage,
+                                             const std::vector<Double_t> &neutralKaon,
+                                             const std::vector<Int_t> &clusterNumbers,
+                                             const CombinedFitUncertainties &uncertainties,
+                                             ErrorHandling::ErrorCodes fitError);
   const KLOE::DataAccessWrapper &_dataAccess;
   KLOE::BaseKinematics &_baseKin;
   KLOE::pm00 &_obj;

@@ -1,8 +1,12 @@
 #include "AnalysisSegments.h"
+#include "../../Neutrec/inc/trilateration.hpp"
 
 #include <algorithm>
 #include <cmath>
+#include <functional>
 #include <iterator>
+#include <limits>
+#include <numeric>
 #include <TDecompChol.h>
 
 namespace
@@ -520,4 +524,468 @@ StageResult AnalysisSegments::ChargedQmiss(const ChargedCandidate &candidate, co
     return chargedError(_logger, ErrorHandling::ErrorCodes::NAN_VAL, "Non-finite Qmiss");
   qmiss = value;
   return {StageStatus::PASSED, ErrorHandling::ErrorCodes::NO_ERROR};
+}
+
+StageResult AnalysisSegments::ValidateSelectedClusters(const std::vector<Int_t> &indices)
+{
+  if (indices.size() != 4)
+    return chargedError(_logger, ErrorHandling::ErrorCodes::RANGE, "Expected four selected clusters");
+  for (const auto index : indices)
+  {
+    if (index < 0 || static_cast<size_t>(index) >= _baseKin.neutralCluList.size() ||
+        std::count(indices.begin(), indices.end(), index) != 1)
+      return chargedError(_logger, ErrorHandling::ErrorCodes::RANGE, "Invalid selected cluster index");
+    const Int_t cluster = _baseKin.neutralCluList[index];
+    if (cluster <= 0 ||
+        std::count(_baseKin.neutralCluList.begin(), _baseKin.neutralCluList.end(), cluster) != 1)
+      return chargedError(_logger, ErrorHandling::ErrorCodes::RANGE, "Invalid neutral cluster number");
+    for (const auto &component : _baseKin.cluster)
+    {
+      if (static_cast<size_t>(cluster) > component.size())
+        return chargedError(_logger, ErrorHandling::ErrorCodes::RANGE, "Incomplete neutral cluster data");
+      if (!std::isfinite(component[cluster - 1]))
+        return chargedError(_logger, ErrorHandling::ErrorCodes::NAN_VAL, "Non-finite neutral cluster data");
+    }
+  }
+  return {StageStatus::PASSED, ErrorHandling::ErrorCodes::NO_ERROR};
+}
+
+StageResult AnalysisSegments::ValidateTriangleInputs(const StageResult &neutral, const StageResult &boost,
+                                                     const std::vector<Double_t> &boosted,
+                                                     const StageResult &ipStage, const std::vector<Double_t> &ip)
+{
+  if (neutral.status != StageStatus::PASSED || boost.status != StageStatus::PASSED ||
+      ipStage.status != StageStatus::PASSED)
+    return {};
+  if (!finitePrefix(boosted, 4) || !finitePrefix(ip, 3) || !finitePrefix(_baseKin.bhabha_mom, 4))
+    return chargedError(_logger, ErrorHandling::ErrorCodes::RANGE, "Invalid triangle kinematics");
+  const auto &beam = _baseKin.bhabha_mom;
+  const Double_t energy = beam[3] - boosted[3];
+  Double_t momentum2 = 0.;
+  for (size_t i = 0; i < 3; ++i)
+    momentum2 += std::pow(beam[i] - boosted[i], 2);
+  if (energy <= 0. || momentum2 <= 0. || momentum2 >= energy * energy)
+    return chargedError(_logger, ErrorHandling::ErrorCodes::RANGE, "Invalid neutral kaon boost for triangle");
+  return {StageStatus::PASSED, ErrorHandling::ErrorCodes::NO_ERROR};
+}
+
+TriangleResult AnalysisSegments::ReconstructTriangle(const StageResult &fourGamma,
+                                                    const StageResult &boost, const std::vector<Double_t> &boosted,
+                                                    const StageResult &ipStage, const std::vector<Double_t> &ip)
+{
+  TriangleResult result;
+  result.stage = ValidateTriangleInputs(fourGamma, boost, boosted, ipStage, ip);
+  if (result.stage.status != StageStatus::PASSED)
+    return result;
+  result.indices = _baseKin.g4takenTriKinFit;
+  result.stage = ValidateSelectedClusters(result.indices);
+  if (result.stage.status != StageStatus::PASSED)
+    return result;
+  result.residuals.resize(4);
+  const auto error = TriangleRec(result.indices, _baseKin.cluster, _baseKin.neutralCluList,
+                                 _baseKin.bhabha_mom, boosted, ip, result.kaon, result.photons,
+                                 result.mass, result.residuals, _logger);
+  if (error != ErrorHandling::ErrorCodes::NO_ERROR)
+  {
+    result.stage = chargedError(_logger, error, "Triangle reconstruction failed");
+    return result;
+  }
+  result.residualSum = 0.;
+  for (const auto residual : result.residuals)
+    result.residualSum += residual;
+  if (!finitePrefix(result.kaon, 10) || !finitePrefix(result.residuals, 4) ||
+      !std::isfinite(result.mass) || !std::isfinite(result.residualSum))
+  {
+    result.stage = chargedError(_logger, ErrorHandling::ErrorCodes::NAN_VAL, "Non-finite triangle result");
+    return result;
+  }
+  for (const auto &photon : result.photons)
+    if (!finitePrefix(photon, 4))
+    {
+      result.stage = chargedError(_logger, ErrorHandling::ErrorCodes::NAN_VAL, "Non-finite triangle photon");
+      return result;
+    }
+  return result;
+}
+
+TriangleResult AnalysisSegments::ReconstructTriangleAllClusters(const StageResult &preselection,
+                                                               const StageResult &boost, const std::vector<Double_t> &boosted,
+                                                               const StageResult &ipStage, const std::vector<Double_t> &ip)
+{
+  TriangleResult result;
+  result.stage = ValidateTriangleInputs(preselection, boost, boosted, ipStage, ip);
+  if (result.stage.status != StageStatus::PASSED)
+    return result;
+  if (_baseKin.neutralCluList.size() < 4)
+  {
+    result.stage = {StageStatus::FAILED, ErrorHandling::ErrorCodes::LESS_THAN_FOUR_NEUTRAL_CLUSTERS};
+    return result;
+  }
+  for (size_t i = 0; i < _baseKin.neutralCluList.size(); ++i)
+  {
+    const Int_t cluster = _baseKin.neutralCluList[i];
+    if (cluster <= 0 ||
+        std::count(_baseKin.neutralCluList.begin(), _baseKin.neutralCluList.end(), cluster) != 1)
+    {
+      result.stage = chargedError(_logger, ErrorHandling::ErrorCodes::RANGE, "Invalid neutral cluster number");
+      return result;
+    }
+    Double_t distance2 = 0.;
+    for (size_t component = 0; component < 5; ++component)
+    {
+      if (static_cast<size_t>(cluster) > _baseKin.cluster[component].size())
+      {
+        result.stage = chargedError(_logger, ErrorHandling::ErrorCodes::RANGE, "Incomplete neutral cluster data");
+        return result;
+      }
+      const Double_t value = _baseKin.cluster[component][cluster - 1];
+      if (!std::isfinite(value))
+      {
+        result.stage = chargedError(_logger, ErrorHandling::ErrorCodes::NAN_VAL, "Non-finite neutral cluster data");
+        return result;
+      }
+      if (component < 3)
+        distance2 += std::pow(value - ip[component], 2);
+    }
+    if (distance2 == 0.)
+    {
+      result.stage = chargedError(_logger, ErrorHandling::ErrorCodes::DENOM_EQ_ZERO, "Cluster coincides with IP");
+      return result;
+    }
+  }
+  auto beam = _baseKin.bhabha_mom;
+  auto charged = boosted;
+  auto interactionPoint = ip;
+  const auto error = TriangleVtxRec(_baseKin.cluster, _baseKin.neutralCluList, beam, interactionPoint,
+                                    charged, result.indices, result.photons, result.kaon,
+                                    result.mass, result.residualSum, _logger);
+  if (error != ErrorHandling::ErrorCodes::NO_ERROR)
+  {
+    result.stage = chargedError(_logger, error, "Triangle cluster search failed");
+    return result;
+  }
+  result.stage = ValidateSelectedClusters(result.indices);
+  if (result.stage.status != StageStatus::PASSED)
+    return result;
+  if (!finitePrefix(result.kaon, 9) || !std::isfinite(result.mass) || !std::isfinite(result.residualSum))
+  {
+    result.stage = chargedError(_logger, ErrorHandling::ErrorCodes::NAN_VAL, "Non-finite triangle result");
+    return result;
+  }
+  for (const auto &photon : result.photons)
+    if (!finitePrefix(photon, 4))
+    {
+      result.stage = chargedError(_logger, ErrorHandling::ErrorCodes::NAN_VAL, "Non-finite triangle photon");
+      return result;
+    }
+  return result;
+}
+
+SignalFitResult AnalysisSegments::FitSignal(KLOE::SignalKinFit &fit, const ChargedCandidate &charged,
+                                            const TriangleResult &neutral, const CombinedFitUncertainties &uncertainties)
+{
+  SignalFitResult result;
+  if (charged.stage.status != StageStatus::PASSED || neutral.stage.status != StageStatus::PASSED)
+    return result;
+  result.stage = ValidateSelectedClusters(neutral.indices);
+  if (result.stage.status != StageStatus::PASSED)
+    return result;
+  std::vector<Int_t> clusterNumbers;
+  for (const auto index : neutral.indices)
+    clusterNumbers.push_back(_baseKin.neutralCluList[index]);
+  return FitCombined<4>(fit, charged, neutral.stage, neutral.kaon, clusterNumbers,
+                        uncertainties, ErrorHandling::ErrorCodes::SIGNAL_KIN_FIT);
+}
+
+ThreePi0FitResult AnalysisSegments::FitThreePi0(KLOE::ThreePi0KinFit &fit, const ChargedCandidate &charged,
+                                               const StageResult &sixGamma, const KLOE::kaonNeutral &neutral,
+                                               const CombinedFitUncertainties &uncertainties)
+{
+  return FitCombined<6>(fit, charged, sixGamma, neutral.total, _baseKin.g6takenSix,
+                        uncertainties, ErrorHandling::ErrorCodes::THREE_PI0_KIN_FIT);
+}
+
+template <std::size_t PhotonCount, typename Fit>
+CombinedFitResult<PhotonCount> AnalysisSegments::FitCombined(Fit &fit, const ChargedCandidate &charged,
+                                                            const StageResult &neutralStage,
+                                                            const std::vector<Double_t> &neutralKaon,
+                                                            const std::vector<Int_t> &clusterNumbers,
+                                                            const CombinedFitUncertainties &uncertainties,
+                                                            ErrorHandling::ErrorCodes fitError)
+{
+  CombinedFitResult<PhotonCount> result;
+  if (charged.stage.status != StageStatus::PASSED || neutralStage.status != StageStatus::PASSED)
+    return result;
+  if (!fit.HasValidLayout())
+  {
+    result.stage = chargedError(_logger, ErrorHandling::ErrorCodes::RANGE, "Invalid combined fit configuration");
+    return result;
+  }
+  if (!finitePrefix(charged.kaon, 9) || !finitePrefix(neutralKaon, 9) ||
+      !finitePrefix(charged.tracks[0], 3) || !finitePrefix(charged.tracks[1], 3) ||
+      !finitePrefix(_baseKin.bhabha_mom, 4) || !finitePrefix(_baseKin.bhabha_mom_err, 4) ||
+      !finitePrefix(_baseKin.bhabha_vtx, 3))
+  {
+    result.stage = chargedError(_logger, ErrorHandling::ErrorCodes::RANGE, "Invalid combined fit kinematics");
+    return result;
+  }
+  const auto positiveErrors = [](const std::vector<Double_t> &values, size_t count)
+  {
+    return finitePrefix(values, count) &&
+           std::all_of(values.begin(), values.begin() + count, [](Double_t x) { return x > 0.; });
+  };
+  if (!positiveErrors(uncertainties.tracks[0], 3) || !positiveErrors(uncertainties.tracks[1], 3) ||
+      !positiveErrors(uncertainties.chargedVertex, 3) || !positiveErrors(uncertainties.neutralVertex, 3) ||
+      !positiveErrors(uncertainties.bhabhaVertex, 3) || !positiveErrors(_baseKin.bhabha_mom_err, 4))
+  {
+    result.stage = chargedError(_logger, ErrorHandling::ErrorCodes::RANGE, "Invalid combined fit uncertainties");
+    return result;
+  }
+  if (clusterNumbers.size() != PhotonCount)
+  {
+    result.stage = chargedError(_logger, ErrorHandling::ErrorCodes::RANGE, "Invalid combined fit cluster count");
+    return result;
+  }
+  std::vector<Double_t> clusters[PhotonCount];
+  for (size_t i = 0; i < PhotonCount; ++i)
+  {
+    const Int_t cluster = clusterNumbers[i];
+    if (cluster <= 0 ||
+        std::count(clusterNumbers.begin(), clusterNumbers.end(), cluster) != 1 ||
+        std::count(_baseKin.neutralCluList.begin(), _baseKin.neutralCluList.end(), cluster) != 1)
+    {
+      result.stage = chargedError(_logger, ErrorHandling::ErrorCodes::RANGE, "Invalid combined fit cluster number");
+      return result;
+    }
+    for (const auto &component : _baseKin.cluster)
+    {
+      if (static_cast<size_t>(cluster) > component.size())
+      {
+        result.stage = chargedError(_logger, ErrorHandling::ErrorCodes::RANGE, "Incomplete combined fit cluster");
+        return result;
+      }
+      if (!std::isfinite(component[cluster - 1]))
+      {
+        result.stage = chargedError(_logger, ErrorHandling::ErrorCodes::NAN_VAL, "Non-finite combined fit cluster");
+        return result;
+      }
+      clusters[i].push_back(component[cluster - 1]);
+    }
+    if (clusters[i][4] <= 0.)
+    {
+      result.stage = chargedError(_logger, ErrorHandling::ErrorCodes::RANGE, "Invalid combined fit cluster energy");
+      return result;
+    }
+  }
+  const std::vector<Double_t> chargedVertex(charged.kaon.begin() + 6, charged.kaon.begin() + 9);
+  const std::vector<Double_t> neutralVertex(neutralKaon.begin() + 6, neutralKaon.begin() + 9);
+  fit.SetParameters(charged.tracks, uncertainties.tracks, clusters, chargedVertex, uncertainties.chargedVertex,
+                    _baseKin.bhabha_mom, _baseKin.bhabha_mom_err, neutralVertex, uncertainties.neutralVertex,
+                    _baseKin.bhabha_vtx, uncertainties.bhabhaVertex);
+  const auto error = fit.Reconstruct();
+  if (error != ErrorHandling::ErrorCodes::NO_ERROR)
+  {
+    result.stage = chargedError(_logger, error, "Combined fit failed");
+    return result;
+  }
+  if (!fit.LastFitConverged() || fit.LastFitError() != ErrorHandling::ErrorCodes::NO_ERROR)
+  {
+    const auto errorCode = fit.LastFitError() == ErrorHandling::ErrorCodes::NO_ERROR
+                               ? fitError : fit.LastFitError();
+    result.stage = chargedError(_logger, errorCode, "Combined fit did not converge");
+    return result;
+  }
+  fit.GetResults(result.parameters, result.errors, result.fittedParameters, result.fittedErrors,
+                 result.tracks, result.chargedKaon, result.chargedKaonBoost, result.ip, result.photons,
+                 result.neutralKaon, result.neutralKaonLorentz, result.chi2, result.pulls);
+  constexpr size_t parameterCount = 5 * PhotonCount + 19;
+  if (!std::isfinite(result.chi2) || !finitePrefix(result.parameters, parameterCount) ||
+      !finitePrefix(result.errors, parameterCount) || !finitePrefix(result.fittedParameters, parameterCount) ||
+      !finitePrefix(result.fittedErrors, parameterCount) || !finitePrefix(result.chargedKaon, 9) ||
+      !finitePrefix(result.chargedKaonBoost, 9) || !finitePrefix(result.ip, 3) ||
+      !finitePrefix(result.neutralKaon, 9) || !finitePrefix(result.neutralKaonLorentz, 9))
+  {
+    result.stage = chargedError(_logger, ErrorHandling::ErrorCodes::NAN_VAL, "Non-finite combined fit result");
+    return result;
+  }
+  for (const auto &track : result.tracks)
+    if (!finitePrefix(track, 4))
+    {
+      result.stage = chargedError(_logger, ErrorHandling::ErrorCodes::NAN_VAL, "Non-finite combined fit track");
+      return result;
+    }
+  for (const auto &photon : result.photons)
+    if (!finitePrefix(photon, 8))
+    {
+      result.stage = chargedError(_logger, ErrorHandling::ErrorCodes::NAN_VAL, "Non-finite combined fit photon");
+      return result;
+    }
+  result.pullsStage = finitePrefix(result.pulls, parameterCount)
+                          ? StageResult{StageStatus::PASSED, ErrorHandling::ErrorCodes::NO_ERROR}
+                          : chargedError(_logger, ErrorHandling::ErrorCodes::NAN_VAL, "Non-finite combined fit pulls");
+  result.stage = {StageStatus::PASSED, ErrorHandling::ErrorCodes::NO_ERROR};
+  return result;
+}
+
+PhotonPairingResult AnalysisSegments::PairPhotonsToPi0(const StageResult &photonsStage,
+                                                       const std::vector<std::vector<Double_t>> &photons)
+{
+  return PairPhotons(photonsStage, photons, {}, {}, false);
+}
+
+PhotonPairingResult AnalysisSegments::PairPhotonsToOmega(const StageResult &photonsStage,
+                                                         const std::vector<std::vector<Double_t>> &photons,
+                                                         const StageResult &chargedStage,
+                                                         const std::vector<std::vector<Double_t>> &chargedTracks)
+{
+  return PairPhotons(photonsStage, photons, chargedStage, chargedTracks, true);
+}
+
+PhotonPairingResult AnalysisSegments::PairPhotons(const StageResult &photonsStage,
+                                                  const std::vector<std::vector<Double_t>> &photons,
+                                                  const StageResult &chargedStage,
+                                                  const std::vector<std::vector<Double_t>> &chargedTracks,
+                                                  bool withOmega)
+{
+  PhotonPairingResult result;
+  if (photonsStage.status != StageStatus::PASSED ||
+      (withOmega && chargedStage.status != StageStatus::PASSED))
+    return result;
+  if ((photons.size() != 4 && photons.size() != 6) || (withOmega && photons.size() != 4))
+  {
+    result.stage = chargedError(_logger, ErrorHandling::ErrorCodes::INVALID_PHOTON_NUMBER,
+                                "Photon pairing requires four or six photons; omega requires four");
+    return result;
+  }
+  for (const auto &photon : photons)
+    if (!finitePrefix(photon, 4) || photon[3] <= 0.)
+    {
+      result.stage = chargedError(_logger, ErrorHandling::ErrorCodes::RANGE, "Invalid photon momentum for pairing");
+      return result;
+    }
+  if (withOmega)
+  {
+    if (chargedTracks.size() != 2 || !finitePrefix(chargedTracks[0], 4) ||
+        !finitePrefix(chargedTracks[1], 4) || chargedTracks[0][3] <= 0. || chargedTracks[1][3] <= 0.)
+    {
+      result.stage = chargedError(_logger, ErrorHandling::ErrorCodes::RANGE, "Invalid charged momenta for omega pairing");
+      return result;
+    }
+  }
+  if (!std::isfinite(PhysicsConstants::mPi0) || PhysicsConstants::mPi0 <= 0. ||
+      (withOmega && (!std::isfinite(PhysicsConstants::mOmega) || PhysicsConstants::mOmega <= 0.)))
+  {
+    result.stage = chargedError(_logger, ErrorHandling::ErrorCodes::RANGE, "Invalid mass constants for pairing");
+    return result;
+  }
+
+  const auto mass = [](const std::vector<Double_t> &momentum, Double_t &value)
+  {
+    const Double_t massSquared = momentum[3] * momentum[3] - momentum[0] * momentum[0] -
+                                 momentum[1] * momentum[1] - momentum[2] * momentum[2];
+    if (!std::isfinite(massSquared) || massSquared < 0.)
+      return false;
+    value = std::sqrt(massSquared);
+    return true;
+  };
+  std::vector<Int_t> remaining(photons.size());
+  std::iota(remaining.begin(), remaining.end(), 0);
+  std::vector<Int_t> pairs;
+  Double_t bestScore = std::numeric_limits<Double_t>::infinity();
+  std::function<void(const std::vector<Int_t> &)> enumerate = [&](const std::vector<Int_t> &unused)
+  {
+    if (!unused.empty())
+    {
+      for (size_t i = 1; i < unused.size(); ++i)
+      {
+        pairs.push_back(unused[0]);
+        pairs.push_back(unused[i]);
+        std::vector<Int_t> next;
+        for (size_t j = 1; j < unused.size(); ++j)
+          if (j != i)
+            next.push_back(unused[j]);
+        enumerate(next);
+        pairs.pop_back();
+        pairs.pop_back();
+      }
+      return;
+    }
+
+    std::vector<std::vector<Double_t>> pionMomenta(pairs.size() / 2, std::vector<Double_t>(4));
+    Double_t pionScore = 0.;
+    for (size_t i = 0; i < pionMomenta.size(); ++i)
+    {
+      for (size_t component = 0; component < 4; ++component)
+        pionMomenta[i][component] = photons[pairs[2*i]][component] + photons[pairs[2*i + 1]][component];
+      Double_t pionMass = 0.;
+      if (!mass(pionMomenta[i], pionMass))
+        return;
+      const Double_t difference = pionMass - PhysicsConstants::mPi0;
+      pionScore += std::pow(withOmega ? difference / 8.5 : difference, 2);
+    }
+    const size_t omegaChoices = withOmega ? pionMomenta.size() : 1;
+    for (size_t i = 0; i < omegaChoices; ++i)
+    {
+      Double_t score = withOmega ? pionScore : std::sqrt(pionScore);
+      if (withOmega)
+      {
+        auto omegaMomentum = pionMomenta[i];
+        for (size_t component = 0; component < 4; ++component)
+          omegaMomentum[component] += chargedTracks[0][component] + chargedTracks[1][component];
+        Double_t omegaMass = 0.;
+        if (!mass(omegaMomentum, omegaMass))
+          continue;
+        score += std::pow((omegaMass - PhysicsConstants::mOmega) / 30., 2);
+      }
+      if (std::isfinite(score) && score < bestScore)
+      {
+        bestScore = score;
+        result.indices = pairs;
+        result.omegaPionIndex = withOmega ? static_cast<Int_t>(i) : -1;
+      }
+    }
+  };
+  enumerate(remaining);
+  if (result.indices.empty())
+  {
+    result.stage = chargedError(_logger, ErrorHandling::ErrorCodes::NAN_VAL, "No valid photon pairing");
+    return result;
+  }
+  result.score = bestScore;
+  result.pions.resize(photons.size() / 2);
+  for (size_t i = 0; i < result.pions.size(); ++i)
+  {
+    auto &pion = result.pions[i];
+    for (size_t component = 0; component < 4; ++component)
+      pion.fourMom[component] = photons[result.indices[2*i]][component] +
+                                photons[result.indices[2*i + 1]][component];
+    pion.fourMomFilled = true;
+    pion.CalculateMassFromFourMom();
+    pion.CalculateTotalMomentumFromFourMom();
+    pion.SetLorentzVectors();
+    pion.SetTotalVector();
+    if (!finitePrefix(pion.total, 9))
+    {
+      result.stage = chargedError(_logger, ErrorHandling::ErrorCodes::NAN_VAL, "Non-finite paired pion");
+      return result;
+    }
+  }
+  if (withOmega)
+  {
+    for (size_t component = 0; component < 4; ++component)
+      result.omega.fourMom[component] = result.pions[result.omegaPionIndex].fourMom[component] +
+                                        chargedTracks[0][component] + chargedTracks[1][component];
+    result.omega.fourMomFilled = true;
+    result.omega.CalculateMassFromFourMom();
+    result.omega.CalculateTotalMomentumFromFourMom();
+    result.omega.SetLorentzVectors();
+    result.omega.SetTotalVector();
+    if (!finitePrefix(result.omega.total, 9))
+    {
+      result.stage = chargedError(_logger, ErrorHandling::ErrorCodes::NAN_VAL, "Non-finite paired omega");
+      return result;
+    }
+  }
+  result.stage = {StageStatus::PASSED, ErrorHandling::ErrorCodes::NO_ERROR};
+  return result;
 }

@@ -113,6 +113,65 @@ The printed flow counters are unweighted; the cutter's statistics cover events
 with successful six-gamma reconstruction and, for the combined selection, a KS
 candidate. They are not a full preselection cutflow.
 
+#### Mixed charged/neutral segments
+
+The following segments are available independently of the 3pi0 flow:
+
+- `ReconstructTriangle` uses the four clusters selected by a successful
+  four-gamma fit plus a charged boost and IP.
+- `ReconstructTriangleAllClusters` searches the neutral cluster list without
+  requiring a four-gamma fit. It uses the existing `TriangleVtxRec` energy
+  condition.
+- `FitSignal` fits a charged candidate and a successful triangle result.
+- `FitThreePi0` fits a charged candidate and the independently reconstructed
+  six-gamma candidate; it does not require the four-gamma fit.
+- `PairPhotonsToPi0` pairs four or six supplied photon four-momenta into two
+  or three pi0s. It tests all 3 or 15 unique pairings, minimizing the sum of
+  squared deviations of the pi0 masses from `mPi0`. The 6-gamma criterion is
+  an extension of the existing 4-gamma criterion.
+- `PairPhotonsToOmega` uses four photons and two charged tracks, testing both
+  pi0 candidates for omega. Its existing omega criterion uses 8.5 MeV and
+  30 MeV as the pi0 and omega mass scales; these are ranking weights, not cuts.
+  Pairing can be run separately on reconstructed or fitted four-momenta.
+
+For either fit pass `CombinedFitUncertainties` explicitly for both tracks, the
+charged and neutral vertices, and the Bhabha vertex; beam momentum errors come
+from `baseKin`.
+The caller chooses their values and conventions. The legacy signal flow passes
+`(1.5²/2, 1.5²/2, 1.8²/2)` per track; the fitter squares its input errors.
+
+For example, after preparing the event's inputs and obtaining `fourGamma`,
+`charged`, `boost`, `boosted`, `ipStage`, `ip`, and `uncertainties`:
+
+```cpp
+const auto triangle = segments.ReconstructTriangle(fourGamma, boost, boosted, ipStage, ip);
+const auto signal = segments.FitSignal(signalFit, charged, triangle, uncertainties);
+if (signal.stage.status != StageStatus::PASSED) continue; // only if required here
+std::vector<std::vector<Double_t>> photons(std::begin(signal.photons), std::end(signal.photons));
+const auto pairing = segments.PairPhotonsToPi0(signal.stage, photons);
+// Check signal.pullsStage before using signal.pulls.
+```
+
+Inputs and prerequisite statuses must refer to the same event. A missing
+prerequisite yields `NOT_RUN`; invalid input or reconstruction yields `ERROR`.
+The signal fit's `PASSED` means its existing numerical stopping criterion was
+reached with finite required output, not that physical constraints or fit
+quality have been independently validated. Pulls can be undefined even for a
+converged fit: they retain their calculated values and have a separate
+`pullsStage` (including `ERROR` for non-finite pulls). Pairing indices refer to
+the supplied photon vector; successive pairs form each pion. Triangle photon
+vectors contain valid four-momenta in their first four entries; their remaining
+entries are not cluster coordinates. The all-cluster triangle does not
+calculate `kaon[9]`. Pairing reconstructs pion/omega momenta, not their
+vertices. None of these segments is automatically enabled in the existing
+flows or written to their output trees.
+
+The shared `TriangleRec` now propagates solver errors, reports when it did not
+reconstruct, and sums the four photon momenta only after all four are calculated.
+This corrects its returned neutral-kaon momentum and therefore also affects
+legacy callers such as `initanalysis_full.cpp`; it does not change cut thresholds.
+No actual-data cutflow comparison is available without a small input sample.
+
 ### Interactive mode
 
 When run without `initialAnalysisExec` forced in the config, `KLSPM00` prompts for:

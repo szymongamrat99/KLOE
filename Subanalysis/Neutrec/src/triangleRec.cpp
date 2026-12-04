@@ -56,7 +56,9 @@ ErrorHandling::ErrorCodes TriangleRec(std::vector<Int_t> g4taken_kinfit, std::ve
 
     Int_t done = 0;
 
-    neu_triangle(&TrcSum, &vtxSigma, Clu5Vec, ip.data(), bhabha_mom.data(), Knerec, neu_vtx, trc, logger);
+    const Int_t triangleError = neu_triangle(&TrcSum, &vtxSigma, Clu5Vec, ip.data(), bhabha_mom.data(), Knerec, neu_vtx, trc, logger);
+    if (triangleError != 0)
+      return static_cast<ErrorHandling::ErrorCodes>(triangleError);
 
     if (std::sqrt(std::pow(vtxSigma, 2) + std::pow(TrcSum, 2)) < std::sqrt(std::pow(vtxSigmaMin, 2) + std::pow(TrcSumMin, 2)))
     {
@@ -70,13 +72,12 @@ ErrorHandling::ErrorCodes TriangleRec(std::vector<Int_t> g4taken_kinfit, std::ve
       for (Int_t l = 0; l < 4; l++)
       {
         neutral_mom(cluster[0][Asscl[ind_gam[l]] - 1], cluster[1][Asscl[ind_gam[l]] - 1], cluster[2][Asscl[ind_gam[l]] - 1], cluster[4][Asscl[ind_gam[l]] - 1], neu_vtx, gammatriangle[l].data());
-
-        Knetriangle[l] = gammatriangle[0][l] + gammatriangle[1][l] + gammatriangle[2][l] + gammatriangle[3][l];
-
         Knetriangle[6 + l] = neu_vtx[l];
-
         trcfinal[l] = trc[l];
       }
+
+      for (Int_t l = 0; l < 4; l++)
+        Knetriangle[l] = gammatriangle[0][l] + gammatriangle[1][l] + gammatriangle[2][l] + gammatriangle[3][l];
 
       minv4gam = std::sqrt(std::pow(gammatriangle[0][3] + gammatriangle[1][3] + gammatriangle[2][3] + gammatriangle[3][3], 2) -
                       std::pow(gammatriangle[0][0] + gammatriangle[1][0] + gammatriangle[2][0] + gammatriangle[3][0], 2) -
@@ -92,7 +93,10 @@ ErrorHandling::ErrorCodes TriangleRec(std::vector<Int_t> g4taken_kinfit, std::ve
       Knetriangle[5] = std::sqrt(std::pow(Knetriangle[3], 2) - Knetriangle[4]);
       Knetriangle[4] = std::sqrt(Knetriangle[4]);
     }
+    if (!done)
+      return ErrorHandling::ErrorCodes::TRIANGLE_REC;
   }
-
+  else
+    return ErrorHandling::ErrorCodes::TRIANGLE_REC;
   return ErrorHandling::ErrorCodes::NO_ERROR;
 }
