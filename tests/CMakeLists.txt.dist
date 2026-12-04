@@ -34,6 +34,18 @@ target_include_directories(test_charged_vtx_rec
 
 add_test(NAME test_charged_vtx_rec COMMAND test_charged_vtx_rec)
 
+add_executable(test_analysis_segments
+  test_analysis_segments.cpp
+  ../Subanalysis/InitialAnalysis/inc/AnalysisSegments.cpp
+)
+target_compile_definitions(test_analysis_segments PRIVATE BOOST_TEST_DYN_LINK)
+target_include_directories(test_analysis_segments PRIVATE ../Include/Codes/inc)
+target_link_libraries(test_analysis_segments PRIVATE
+  LibRec Boost::unit_test_framework Boost::system Boost::filesystem
+  CURL::libcurl ROOT::Core ROOT::RIO ROOT::Tree ROOT::Hist ROOT::Physics
+)
+add_test(NAME test_analysis_segments COMMAND test_analysis_segments)
+
 set_tests_properties(test_charged_vtx_rec PROPERTIES
   ENVIRONMENT "LD_LIBRARY_PATH=$<TARGET_FILE_DIR:ROOT::Core>:$ENV{LD_LIBRARY_PATH}"
 )

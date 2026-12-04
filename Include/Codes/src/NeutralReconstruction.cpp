@@ -358,6 +358,9 @@ namespace KLOE
       }
       //////////////////////////////////////////////////////
       // Choice of the solution
+      if (partialSolutionsTmp.empty())
+        continue;
+
       if (totalErrorTmp < bestTotalError)
       {
         solutionFound = true;

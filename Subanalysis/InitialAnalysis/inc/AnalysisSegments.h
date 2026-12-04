@@ -1,86 +1,102 @@
 #pragma once
-#include <boost/progress.hpp>
 
-#include <ErrorLogs.h>
 #include <DataAccessWrapper.h>
+#include <ErrorLogs.h>
 #include <GeneratedVariables.h>
 #include <NeutralReconstruction.h>
+#include <charged_mom.h>
 #include <trilaterationKinFit.h>
-#include <signalKinFit.h>
-#include <omegaKinFit.h>
-#include <pmKinFit.h>
-#include <neutralKinFit.h>
-#include <threePi0KinFit.h>
-
-#include "auxiliary_methods.h"
 
 #include <const.h>
 
-enum class EventAction
+enum class StageStatus
 {
-  PROCEED,
-  SKIP_TO_CLEANUP,
-  NEXT_EVENT
+  NOT_RUN, // Disabled or blocked by a prerequisite.
+  PASSED,
+  FAILED,  // A preselection requirement was not met.
+  ERROR    // The attempted reconstruction or input was invalid.
 };
 
-enum class PreselectionStep
+struct StageResult
 {
-  NEUTRAL_PART_CLU_NUM,
-  NEUTRAL_PART_TRILAT,
-  CHARGED_PART_ONE_VTX,
-  CHARGED_PART_TWO_VTX
+  StageStatus status = StageStatus::NOT_RUN;
+  ErrorHandling::ErrorCodes error = ErrorHandling::ErrorCodes::NO_ERROR;
+};
+
+struct NeutralStageResults
+{
+  StageResult preselection;
+  StageResult sixGamma;
+  StageResult fourGammaFit;
+  StageResult sixGammaWithFourTaken;
+};
+
+struct ChargedInputs
+{
+  Int_t nv = 0;
+  Int_t ntv = 0;
+  // iv is one-based; 0 means no associated vertex.
+  std::vector<Int_t> iv;
+  std::vector<Double_t> curvature, px, py, pz, xv, yv, zv, ip;
+};
+
+struct ChargedCandidate
+{
+  StageResult stage;
+  std::vector<Double_t> kaon = std::vector<Double_t>(10, 0.);
+  std::vector<Double_t> tracks[2] = {std::vector<Double_t>(4, 0.), std::vector<Double_t>(4, 0.)};
+  // Zero-based vertex and track indices.
+  std::vector<Int_t> indices = std::vector<Int_t>(3, -1);
+};
+
+enum class ChargedHypothesis
+{
+  PION_PION = 1,
+  PION_ELECTRON = 2,
+  PION_MUON = 3
 };
 
 class AnalysisSegments
 {
 public:
-  // Constructor
-  AnalysisSegments(const KLOE::DataAccessWrapper &dataAccess, const Int_t nPhotons, const Double_t minEnergy, const Int_t mctruthSignal, KLOE::BaseKinematics &baseKin, KLOE::pm00 &obj, ErrorHandling::ErrorLogs &logger, KLOE::TrilaterationReconstructionKinFit &trilatKinFitObj, KLOE::SignalKinFit &signalKinFitObj, KLOE::OmegaKinFit &omegaKinFitObj, KLOE::PMKinFit &pmKinFitObj, KLOE::NeutralKinFit &neutralKinFitObj, KLOE::ThreePi0KinFit &threePi0KinFitObj, KLOE::NeutralReconstruction &neutRec);
+  AnalysisSegments(const KLOE::DataAccessWrapper &dataAccess,
+                   KLOE::BaseKinematics &baseKin,
+                   KLOE::pm00 &obj,
+                   ErrorHandling::ErrorLogs &logger);
 
   void MCTruthClassification();
-  void GeneratedVariablesFetch(KLOE::KaonProperTimes &kaonTimesMC);
+  ErrorHandling::ErrorCodes GeneratedVariablesFetch(KLOE::KaonProperTimes &kaonTimesMC, Int_t nPhotons);
 
+  StageResult NeutralPartPreselectionChecks(Int_t nPhotons, Double_t minEnergy);
+  StageResult ReconstructFourGamma(KLOE::TrilaterationReconstructionKinFit &fit);
+  StageResult ReconstructSixGamma(KLOE::NeutralReconstruction &reconstruction,
+                                  KLOE::kaonNeutral &kaon,
+                                  std::vector<KLOE::neutralParticle> &photons);
+  StageResult ReconstructSixGammaWithFourTaken(KLOE::NeutralReconstruction &reconstruction,
+                                               const StageResult &fourGamma,
+                                               KLOE::kaonNeutral &kaon,
+                                               std::vector<KLOE::neutralParticle> &photons);
 
-  ErrorHandling::ErrorCodes NeutralPartPreselectionChecks();
-  ErrorHandling::ErrorCodes MakeNeutralReconstruction(KLOE::kaonNeutral &KnerecSix, std::vector<KLOE::neutralParticle> &photonFourMomSix, KLOE::kaonNeutral &KnerecSixFourTaken, std::vector<KLOE::neutralParticle> &photonFourMomSixFourTaken, KLOE::HypothesisCode hypothesis);
-
-  EventAction HandleResult(Int_t &mctruth, 
-                           Bool_t &noError, 
-                           Bool_t &passed, 
-                           boost::progress_display &show_progress);
-
-  // Error code getter
-  ErrorHandling::ErrorCodes GetErrorCode() const { return _errorCode; }
+  // Inputs and prerequisite results must belong to the same event.
+  StageResult PrepareChargedInputs(ChargedInputs &inputs);
+  ChargedCandidate ReconstructKsPm(ChargedInputs &inputs);
+  // Excludes the KS vertex; does not impose a KL distance cut.
+  ChargedCandidate ReconstructKlPm(ChargedInputs &inputs, const ChargedCandidate &ks);
+  ChargedCandidate ReconstructCharged(ChargedInputs &inputs, ChargedHypothesis hypothesis,
+                                       Bool_t isMC, Bool_t smear, const TMatrixD &covariance);
+  StageResult ChargedBoost(const ChargedCandidate &candidate, std::vector<Double_t> &boosted);
+  StageResult ChargedIP(const StageResult &boost, const std::vector<Double_t> &boosted,
+                        std::vector<Double_t> &ip);
+  // Qmiss is sqrt(Emiss^2 + |Pmiss|^2), as in initanalysis_full.
+  StageResult ChargedQmiss(const ChargedCandidate &candidate, const StageResult &boost,
+                           const std::vector<Double_t> &boosted, Double_t &qmiss);
 
 private:
-  const Int_t _nPhotons;
-  const Double_t _minEnergy;
-  const Int_t _mctruthSignal;
+  StageResult ValidateChargedInputs(const ChargedInputs &inputs);
+  ChargedCandidate ReconstructKSL(ChargedInputs &inputs, Int_t kaonFlag, Int_t excludedVertex);
+  const KLOE::DataAccessWrapper &_dataAccess;
   KLOE::BaseKinematics &_baseKin;
   KLOE::pm00 &_obj;
-  KLOE::TrilaterationReconstructionKinFit &_trilatKinFitObj;
-  KLOE::SignalKinFit &_signalKinFitObj;
-  KLOE::OmegaKinFit &_omegaKinFitObj;
-  KLOE::PMKinFit &_pmKinFitObj;
-  KLOE::NeutralKinFit &_neutralKinFitObj;
-  KLOE::ThreePi0KinFit &_threePi0KinFitObj;
-  KLOE::NeutralReconstruction &_neutRec;
-
-  const KLOE::DataAccessWrapper &_dataAccess;
   ErrorHandling::ErrorLogs &_logger;
-
-  // Generated variables classifier construction
   GeneratedVariables _genVarClassifier;
-
-  std::map<PreselectionStep, Int_t> _preselectionStepCode = {
-    {PreselectionStep::NEUTRAL_PART_CLU_NUM, -1},
-    {PreselectionStep::NEUTRAL_PART_TRILAT, -1},
-    {PreselectionStep::CHARGED_PART_ONE_VTX, -1},
-    {PreselectionStep::CHARGED_PART_TWO_VTX, -1}
-  }; // -1 means, that the preselection step has not used yet
-    // 0 means, that the preselection was not fulfilled
-    // 1 means, that the preselection was fulfilled
-
-  // Error code
-  ErrorHandling::ErrorCodes _errorCode = ErrorHandling::ErrorCodes::NO_ERROR;
 };

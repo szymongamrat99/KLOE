@@ -106,7 +106,7 @@ namespace KLOE
 
     for (Int_t i = 0; i < _nv; i++)
     {
-      if (mapTmp[_iv[i]] == 2)
+      if (mapTmp[i + 1] == 2)
       {
         for (Int_t j1 = 0; j1 < _ntv - 1; j1++)
           for (Int_t j2 = j1 + 1; j2 < _ntv; j2++)
@@ -214,7 +214,7 @@ namespace KLOE
 
     for (Int_t i = 0; i < _nv; i++)
     {
-      if (mapTmp[_iv[i]] == 2)
+      if (mapTmp[i + 1] == 2)
       {
         for (Int_t j1 = 0; j1 < _ntv - 1; j1++)
           for (Int_t j2 = j1 + 1; j2 < _ntv; j2++)
@@ -301,7 +301,7 @@ namespace KLOE
 
         return err;
       }
-      if (mapTmp[_iv[i]] == 2 && distFlag)
+      if (mapTmp[i + 1] == 2 && distFlag)
       {
         for (Int_t j1 = 0; j1 < _ntv - 1; j1++)
           for (Int_t j2 = j1 + 1; j2 < _ntv; j2++)
@@ -382,7 +382,7 @@ namespace KLOE
 
         return err;
       }
-      if (mapTmp[_iv[i]] == 2 && distFlag)
+      if (mapTmp[i + 1] == 2 && distFlag)
       {
         for (Int_t j1 = 0; j1 < _ntv - 1; j1++)
           for (Int_t j2 = j1 + 1; j2 < _ntv; j2++)
@@ -467,7 +467,7 @@ namespace KLOE
     {
       cyl_vol[0] = std::sqrt(std::pow(_xv[i] - _IP[0], 2) + std::pow(_yv[i] - _IP[1], 2) + std::pow(_zv[i] - _IP[2], 2));
       cyl_vol[1] = std::abs(_zv[i] - _IP[2]);
-      if (mapTmp[_iv[i]] == 2)
+      if (mapTmp[i + 1] == 2)
       {
         for (Int_t j1 = 0; j1 < _ntv - 1; j1++)
           for (Int_t j2 = j1 + 1; j2 < _ntv; j2++)
@@ -533,7 +533,7 @@ namespace KLOE
     {
       cyl_vol[0] = std::sqrt(std::pow(_xv[i] - _IP[0], 2) + std::pow(_yv[i] - _IP[1], 2) + std::pow(_zv[i] - _IP[2], 2));
       cyl_vol[1] = std::abs(_zv[i] - _IP[2]);
-      if (mapTmp[_iv[i]] == 2)
+      if (mapTmp[i + 1] == 2)
       {
         for (Int_t j1 = 0; j1 < _ntv - 1; j1++)
           for (Int_t j2 = j1 + 1; j2 < _ntv; j2++)
