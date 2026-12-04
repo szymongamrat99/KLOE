@@ -600,8 +600,8 @@ int InitialAnalysis_ks_pm_tag_3pi0(TChain &chain, Controls::FileType &fileTypeOp
       continue;
     }
 
-    // Make  strictly neutral variables reconstruction
-    errorCode = analysisSegments.MakeNeutralReconstruction(KnerecSix, photonFourMomSix, KnerecSixFourTaken, photonFourMomSixFourTaken);
+    // Make strictly neutral variables reconstruction
+    errorCode = analysisSegments.MakeNeutralReconstruction(KnerecSix, photonFourMomSix, KnerecSixFourTaken, photonFourMomSixFourTaken, hypoCode);
     eventAction = analysisSegments.HandleResult(mctruth, noError, passed, show_progress);
 
     if (eventAction == EventAction::SKIP_TO_CLEANUP) {
