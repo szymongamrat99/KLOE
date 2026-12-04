@@ -5,10 +5,9 @@
 
 namespace AuxiliaryMethods
 {
-  bool CheckVtxWithTwoTracks(const int howManyVertices, const std::vector<int> &iv, int &countVtx)
+  std::vector<int> CheckVtxWithTwoTracks(const std::vector<int> &iv)
   {
-    countVtx = 0;
-
+    std::vector<int> vtxList;
     KLOE::pm00 obj;
 
     std::vector<Int_t> ivTmp = std::vector<Int_t>(iv.begin(), iv.end());
@@ -18,10 +17,10 @@ namespace AuxiliaryMethods
     {
       if (pair.second == 2)
       {
-        countVtx++;
+        vtxList.push_back(pair.first);
       }
     }
 
-    return countVtx >= howManyVertices;
+    return vtxList;
   }
 }

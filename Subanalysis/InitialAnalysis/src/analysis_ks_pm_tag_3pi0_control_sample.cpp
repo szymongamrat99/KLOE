@@ -43,7 +43,6 @@
 #include "../../Neutrec/inc/trilateration.hpp"
 
 #include "../inc/initialanalysis.hpp"
-#include "initialanalysis.hpp"
 
 int InitialAnalysis_ks_pm_tag_3pi0(TChain &chain, Controls::FileType &fileTypeOpt, ErrorHandling::ErrorLogs &logger, KLOE::pm00 &Obj, bool singleFile, Int_t jobNumber)
 {
@@ -130,9 +129,6 @@ int InitialAnalysis_ks_pm_tag_3pi0(TChain &chain, Controls::FileType &fileTypeOp
     std::cerr << "ERROR: Unsupported hypothesis code for this analysis." << std::endl;
     return 1;
   }
-
-  // AnalysisSegments initialization
-  AnalysisSegments analysisSegments(dataAccess, nPhotons, minClusterEnergy, mctruthSignal, baseKin, Obj, logger);
 
   std::ifstream file(Paths::cutlimitsName);
   json j = json::parse(file);
@@ -232,8 +228,6 @@ int InitialAnalysis_ks_pm_tag_3pi0(TChain &chain, Controls::FileType &fileTypeOp
   Long64_t currentFileEvents = 0;
 
   Int_t mcflag = 0, mctruth = 0, NCLMIN = 4; // Assuming NCLMIN is 4, adjust as needed;
-  std::vector<Int_t> neuclulist;
-
   UInt_t mctruth_num[8] = {0, 0, 0, 0, 0, 0, 0, 0}; // Array to hold mctruth values
 
   // Progress bar
@@ -439,11 +433,14 @@ int InitialAnalysis_ks_pm_tag_3pi0(TChain &chain, Controls::FileType &fileTypeOp
       kaonTimesThreePi0Fit;
 
   // Auxiliary reconstruction of Kneutral with 6 gammas (for studies)
-  KLOE::kaonNeutral KnerecSix;
-  std::vector<KLOE::neutralParticle> photonFourMomSix(6);
+  KLOE::kaonNeutral KnerecSix, KnerecSixFourTaken;
+  std::vector<KLOE::neutralParticle> photonFourMomSix(6), photonFourMomSixFourTaken(6);
   std::vector<Int_t> bestIndicesSix;
 
   EventAction eventAction = EventAction::PROCEED;
+
+  // AnalysisSegments initialization
+  AnalysisSegments analysisSegments(dataAccess, nPhotons, minClusterEnergy, mctruthSignal, baseKin, Obj, logger, trilatKinFitObj, signalKinFitObj, omegaKinFitObj, pmKinFitObj, neutralKinFitObj, threePi0KinFitObj, neutRec);
 
   while (dataAccess.Next())
   {
@@ -452,14 +449,11 @@ int InitialAnalysis_ks_pm_tag_3pi0(TChain &chain, Controls::FileType &fileTypeOp
     // This is a placeholder for your actual analysis logic.
     eventAction = EventAction::PROCEED;
     Bool_t noError = true;
-    Bool_t cutCombined = false, passed = false;
-
-    baseKin.Chi2SignalKinFit = 999999.;
-
-    // Initial values of mcflag and mctruth
-    mcflag = 0;
-    mctruth = 0;
-
+    Bool_t cutCombined = false, passed = false, hasOne = false, hasTwo = false, badMcTruth = false;
+    KnerecSix.total = {0., 0., 0., 0., 0., 0., 0., 0., 0.};
+    KnerecSixFourTaken.total = {0., 0., 0., 0., 0., 0., 0., 0., 0.};
+    photonFourMomSix = std::vector<KLOE::neutralParticle>(6, KLOE::neutralParticle());
+    photonFourMomSixFourTaken = std::vector<KLOE::neutralParticle>(6, KLOE::neutralParticle());
     baseKin.resize();
 
     baseKin.ParamSignalFit.resize(N_free["Signal"] + N_const["Signal"]);
@@ -585,7 +579,7 @@ int InitialAnalysis_ks_pm_tag_3pi0(TChain &chain, Controls::FileType &fileTypeOp
     }
 
     // If only signal MC is to be analyzed, skip bad mctruth events
-    Bool_t badMcTruth = (mctruth != mctruthSignal);
+    badMcTruth = (mctruth != mctruthSignal);
     if (SignalOnly && badMcTruth)
     {
       noError = false;
@@ -594,521 +588,35 @@ int InitialAnalysis_ks_pm_tag_3pi0(TChain &chain, Controls::FileType &fileTypeOp
       continue;
     }
     // --------------------------------------------------------------------------------
+
     // Preselection: check for neutral clusters with required properties
-    errorCode = analysisSegments.NeutralPartPreselectionChecks(neuclulist);
+    errorCode = analysisSegments.NeutralPartPreselectionChecks();
     eventAction = analysisSegments.HandleResult(mctruth, noError, passed, show_progress);
 
     if (eventAction == EventAction::SKIP_TO_CLEANUP) {
       goto skipEvent;
     }
     if (eventAction == EventAction::NEXT_EVENT) {
-      neuclulist.clear();
+      continue;
+    }
+
+    // Make  strictly neutral variables reconstruction
+    errorCode = analysisSegments.MakeNeutralReconstruction(KnerecSix, photonFourMomSix, KnerecSixFourTaken, photonFourMomSixFourTaken);
+    eventAction = analysisSegments.HandleResult(mctruth, noError, passed, show_progress);
+
+    if (eventAction == EventAction::SKIP_TO_CLEANUP) {
+      goto skipEvent;
+    }
+    if (eventAction == EventAction::NEXT_EVENT) {
       continue;
     }
     // -----------------------------------------------------------------------------------
 
     // Check if there is at least one vertex with two attached oppositely charged tracks
-    int countVtx = 0;
-    bool hasOne = AuxiliaryMethods::CheckVtxWithTwoTracks(1, dataAccess.GetIv(), countVtx);
+    baseKin.chargedVtxList = AuxiliaryMethods::CheckVtxWithTwoTracks(dataAccess.GetIv());
 
-    if (!hasOne)
+    if (hypoCode == KLOE::HypothesisCode::SIGNAL || hypoCode == KLOE::HypothesisCode::THREE_PI0 || hypoCode == KLOE::HypothesisCode::SEMILEPTONIC)
     {
-      errorCode = ErrorHandling::ErrorCodes::NO_VTX_WITH_TWO_TRACKS;
-      LOG_PHYSICS_ERROR(logger, errorCode, mctruth, ErrorHandling::LogFiles::LogType::ERROR);
-      noError = false;
-
-      if (mctruth == mctruthSignal)
-      {
-        passed = true;
-        mctruth = -1;
-
-        goto skipEvent;
-      }
-      else
-      {
-        neuclulist.clear();
-        ++show_progress;
-        continue;
-      }
-    }
-
-    if (eventAnalysis != nullptr)
-    {
-      delete eventAnalysis; // Usuń poprzedni obiekt jeśli istnieje
-    }
-
-    // Another constructor to be used for KLOE-2 (including helix parameters)
-    eventAnalysis = new KLOE::ChargedVtxRec<>(nv_local, ntv_local, iv_data.data(), bhabha_vtx, curv_data.data(), baseKin.pxtv.data(), baseKin.pytv.data(), baseKin.pztv.data(), xv_data.data(), yv_data.data(), zv_data.data(), mode_local, logger);
-    // --------------------------------------------------------------------------------
-
-    if (hypoCode != KLOE::HypothesisCode::FOUR_PI && hypoCode != KLOE::HypothesisCode::OMEGAPI)
-    {
-      // pi+pi- mode
-      hypoMap[hypoCode] = eventAnalysis->findKchRec(mcflag, smearing, covMatrixTot, baseKin.Kchrecnew, baseKin.trknew[0], baseKin.trknew[1], baseKin.vtaken, logger, 1);
-
-      // pi+-e-+ mode
-      hypoMap[hypoCode] = eventAnalysis->findKchRec(mcflag, smearing, covMatrixTot, baseKin.KchrecElectron, baseKin.trkElectron[0], baseKin.trkElectron[1], baseKin.vtakenElectron, logger, 2);
-
-      // pi+-muon-+ mode
-      hypoMap[hypoCode] = eventAnalysis->findKchRec(mcflag, smearing, covMatrixTot, baseKin.KchrecMuon, baseKin.trkMuon[0], baseKin.trkMuon[1], baseKin.vtakenMuon, logger, 3);
-    }
-
-    pT1 = std::sqrt(std::pow(baseKin.trknew[0][0], 2) + std::pow(baseKin.trknew[0][1], 2)),
-    pT2 = std::sqrt(std::pow(baseKin.trknew[1][0], 2) + std::pow(baseKin.trknew[1][1], 2));
-
-    baseKin.CurvSmeared1 = 1000. / pT1;
-    baseKin.PhivSmeared1 = atan2(baseKin.trknew[0][1], baseKin.trknew[0][0]);
-    baseKin.CotvSmeared1 = baseKin.trknew[0][2] / pT1;
-
-    baseKin.CurvSmeared2 = 1000. / pT2;
-    baseKin.PhivSmeared2 = atan2(baseKin.trknew[1][1], baseKin.trknew[1][0]);
-    baseKin.CotvSmeared2 = baseKin.trknew[1][2] / pT2;
-
-    if (baseKin.vtaken[1] >= 0 && baseKin.vtaken[2] >= 0)
-    {
-      if (std::signbit(dataAccess.GetCurv()[baseKin.vtaken[1]]) != std::signbit(baseKin.CurvSmeared1))
-      {
-        baseKin.CurvSmeared1 = -baseKin.CurvSmeared1;
-      }
-
-      if (std::signbit(dataAccess.GetCurv()[baseKin.vtaken[2]]) != std::signbit(baseKin.CurvSmeared2))
-      {
-        baseKin.CurvSmeared2 = -baseKin.CurvSmeared2;
-      }
-
-      // Unsmeared versions of vtx variables
-      baseKin.Curv1 = dataAccess.GetCurv()[baseKin.vtaken[1]];
-      baseKin.Phiv1 = dataAccess.GetPhiv()[baseKin.vtaken[1]];
-      baseKin.Cotv1 = dataAccess.GetCotv()[baseKin.vtaken[1]];
-
-      baseKin.Curv2 = dataAccess.GetCurv()[baseKin.vtaken[2]];
-      baseKin.Phiv2 = dataAccess.GetPhiv()[baseKin.vtaken[2]];
-      baseKin.Cotv2 = dataAccess.GetCotv()[baseKin.vtaken[2]];
-    }
-    else
-    {
-      // If for some reason the track indices are not valid, set smeared variables to 0
-      baseKin.CurvSmeared1 = 0;
-      baseKin.PhivSmeared1 = 0;
-      baseKin.CotvSmeared1 = 0;
-
-      baseKin.CurvSmeared2 = 0;
-      baseKin.PhivSmeared2 = 0;
-      baseKin.CotvSmeared2 = 0;
-
-      // Also set unsmeared versions to 0
-      baseKin.Curv1 = 0;
-      baseKin.Phiv1 = 0;
-      baseKin.Cotv1 = 0;
-
-      baseKin.Curv2 = 0;
-      baseKin.Phiv2 = 0;
-      baseKin.Cotv2 = 0;
-    }
-
-    // VTX CLOSEST TO BHABHA IP - FOR OMEGAPI
-    hypoMap[KLOE::HypothesisCode::OMEGAPI] = eventAnalysis->findKClosestRec(baseKin.KchrecClosest, baseKin.trkClosest[0], baseKin.trkClosest[1], baseKin.vtakenClosest, logger);
-
-    ErrorHandling::ErrorCodes errTmp[2];
-
-    // VTX OF KS - FOR PIPIPIPI
-    errTmp[0] = eventAnalysis->findKSLRec(16, -1, baseKin.KchrecKS, baseKin.trkKS[0], baseKin.trkKS[1], baseKin.vtakenKS, logger);
-
-    // --------------------------------------------------------------------------------
-    if (hasTwo && (hypoCode != KLOE::HypothesisCode::FOUR_PI || errTmp[0] == ErrorHandling::ErrorCodes::NO_ERROR))
-    {
-      // VTX OF KL - FOR PIPIPIPI
-      errTmp[1] = eventAnalysis->findKSLRec(10, baseKin.vtakenKS[0], baseKin.KchrecKL, baseKin.trkKL[0], baseKin.trkKL[1], baseKin.vtakenKL, logger);
-      // --------------------------------------------------------------------------------
-    }
-    else if (!hasTwo && hypoCode == KLOE::HypothesisCode::FOUR_PI)
-      errTmp[1] = ErrorHandling::ErrorCodes::NO_TWO_VTX_WITH_TWO_TRACKS; // Special error if looking for 4pi but only one vertex found
-    else
-      errTmp[1] = ErrorHandling::ErrorCodes::NO_ERROR; // No error for other hypotheses
-
-    // --------------------------------------------------------------------------------
-
-    if (errTmp[0] != ErrorHandling::ErrorCodes::NO_ERROR)
-      hypoMap[KLOE::HypothesisCode::FOUR_PI] = errTmp[0];
-    else if (errTmp[1] != ErrorHandling::ErrorCodes::NO_ERROR)
-      hypoMap[KLOE::HypothesisCode::FOUR_PI] = errTmp[1];
-    else
-      hypoMap[KLOE::HypothesisCode::FOUR_PI] = ErrorHandling::ErrorCodes::NO_ERROR;
-
-    errorCode = hypoMap[hypoCode]; // error code based on the hypothesis
-
-    if (0)//hypoCode == KLOE::HypothesisCode::SEMILEPTONIC && countVtx != 1)
-    {
-      errorCode = ErrorHandling::ErrorCodes::NOT_SINGLE_VTX_EVENT;
-    }
-
-    if (errorCode != ErrorHandling::ErrorCodes::NO_ERROR)
-    {
-      LOG_PHYSICS_ERROR(logger, errorCode, mctruth, ErrorHandling::LogFiles::LogType::ERROR);
-      noError = false;
-
-      if (mctruth == mctruthSignal)
-      {
-        passed = true;
-        mctruth = -1;
-
-        goto skipEvent;
-      }
-      else
-      {
-        neuclulist.clear();
-        ++show_progress;
-        continue;
-      }
-    }
-
-    // Calculation of variables specific to 4pi hypothesis
-    if (hypoCode == KLOE::HypothesisCode::FOUR_PI)
-    {
-      Double_t
-          boostPhi[3] = {
-              -dataAccess.GetBpx() / dataAccess.GetBRoots(),
-              -dataAccess.GetBpy() / dataAccess.GetBRoots(),
-              -dataAccess.GetBpz() / dataAccess.GetBRoots()},
-          trkKS_PhiCM[2][4] = {}, KchrecKS_PhiCM[4] = {}, trkKL_PhiCM[2][4], KchrecKL_PhiCM[4] = {};
-
-      pKTwoBody = Obj.TwoBodyDecayMass(PhysicsConstants::mPhi, PhysicsConstants::mK0, PhysicsConstants::mK0);
-
-      Obj.lorentz_transf(boostPhi, baseKin.trkKS[0].data(), trkKS_PhiCM[0]);
-      Obj.lorentz_transf(boostPhi, baseKin.trkKS[1].data(), trkKS_PhiCM[1]);
-      Obj.lorentz_transf(boostPhi, baseKin.trkKL[0].data(), trkKL_PhiCM[0]);
-      Obj.lorentz_transf(boostPhi, baseKin.trkKL[1].data(), trkKL_PhiCM[1]);
-
-      for (Int_t part = 0; part < 2; part++)
-        for (Int_t comp = 0; comp < 4; comp++)
-        {
-          KchrecKS_PhiCM[comp] += trkKS_PhiCM[part][comp];
-          KchrecKL_PhiCM[comp] += trkKL_PhiCM[part][comp];
-        }
-
-      KchrecKSMom = std::sqrt(std::pow(KchrecKS_PhiCM[0], 2) + std::pow(KchrecKS_PhiCM[1], 2) + std::pow(KchrecKS_PhiCM[2], 2));
-      KchrecKLMom = std::sqrt(std::pow(KchrecKL_PhiCM[0], 2) + std::pow(KchrecKL_PhiCM[1], 2) + std::pow(KchrecKL_PhiCM[2], 2));
-
-      eventAnalysis->KaonMomFromBoost(baseKin.KchrecKS, baseKin.phi_mom, baseKin.KchboostKS);
-      eventAnalysis->KaonMomFromBoost(baseKin.KchrecKL, baseKin.phi_mom, baseKin.KchboostKL);
-
-      Double_t X_lineKS[3] = {baseKin.KchboostKS[6],
-                              baseKin.KchboostKS[7],
-                              baseKin.KchboostKS[8]}, // Vertex laying on the line
-          X_lineKL[3] = {baseKin.KchboostKL[6],
-                         baseKin.KchboostKL[7],
-                         baseKin.KchboostKL[8]}, // Vertex laying on the line
-          pKS[3] = {baseKin.KchboostKS[0],
-                    baseKin.KchboostKS[1],
-                    baseKin.KchboostKS[2]}, // Direction of the line
-          pKL[3] = {baseKin.KchboostKL[0],
-                    baseKin.KchboostKL[1],
-                    baseKin.KchboostKL[2]}, // Direction of the line
-          xB[3] = {baseKin.bhabha_vtx[0],
-                   baseKin.bhabha_vtx[1],
-                   baseKin.bhabha_vtx[2]}, // Bhabha vertex - laying on the plane
-          plane_perp[3] = {baseKin.phi_mom[0],
-                           baseKin.phi_mom[1],
-                           0.}; // Vector perpendicular to the plane from Bhabha momentum
-
-      // Corrected IP event by event
-      eventAnalysis->IPBoostCorr(X_lineKS, pKL, xB, plane_perp, baseKin.ipKS);
-      eventAnalysis->IPBoostCorr(X_lineKL, pKL, xB, plane_perp, baseKin.ipKL);
-      // Setting x and y coordinates of the IP to the Bhabha vertex
-
-      baseKin.ipKS[0] = baseKin.bhabha_vtx[0];
-      baseKin.ipKS[1] = baseKin.bhabha_vtx[1];
-      // z coordinate of the IP is set to the Bhabha vertex z coordinate if it differs by more than 2 cm
-      if (std::abs(baseKin.ipKS[2] - baseKin.bhabha_vtx[2]) > 2.8)
-        baseKin.ipKS[2] = baseKin.bhabha_vtx[2];
-
-      baseKin.ipKL[0] = baseKin.bhabha_vtx[0];
-      baseKin.ipKL[1] = baseKin.bhabha_vtx[1];
-      // z coordinate of the IP is set to the Bhabha vertex z coordinate if it differs by more than 2 cm
-      if (std::abs(baseKin.ipKL[2] - baseKin.bhabha_vtx[2]) > 2.8)
-        baseKin.ipKL[2] = baseKin.bhabha_vtx[2];
-
-      Double_t
-          MissMomKS[3] = {},
-          MissMomKL[3] = {};
-
-      for (Int_t comp = 0; comp < 3; comp++)
-      {
-        MissMomKS[comp] = baseKin.phi_mom[comp] - baseKin.KchboostKS[comp] - baseKin.KchrecKL[comp];
-        MissMomKL[comp] = baseKin.phi_mom[comp] - baseKin.KchboostKL[comp] - baseKin.KchrecKS[comp];
-      }
-
-      PmissKS = std::sqrt(std::pow(MissMomKS[0], 2) + std::pow(MissMomKS[1], 2) + std::pow(MissMomKS[2], 2));
-      PmissKL = std::sqrt(std::pow(MissMomKL[0], 2) + std::pow(MissMomKL[1], 2) + std::pow(MissMomKL[2], 2));
-
-      EmissKS = baseKin.KchboostKS[3] - baseKin.KchrecKS[3];
-      EmissKL = baseKin.KchboostKL[3] - baseKin.KchrecKL[3];
-
-      if (pmKinFit)
-      {
-
-        // Perform kin fit for KS
-        std::vector<Double_t>
-          bhabha_mom_err = {dataAccess.GetBpxErr(),
-                            dataAccess.GetBpyErr(),
-                            dataAccess.GetBpzErr(),
-                            dataAccess.GetBRootsErr()},
-          bhabha_mom = {dataAccess.GetBpx(),
-                        dataAccess.GetBpy(),
-                        dataAccess.GetBpz(),
-                        dataAccess.GetBRoots()},
-          bhabha_vtx = {dataAccess.GetBx(),
-                        dataAccess.GetBy(),
-                        dataAccess.GetBz()},
-          bhabhaVtxErr = {std::sqrt(std::pow(dataAccess.GetBxErr(), 2) + std::pow(dataAccess.GetBlumx(), 2)),
-                          dataAccess.GetByErr(),
-                          std::sqrt(std::pow(dataAccess.GetBzErr(), 2) + std::pow(dataAccess.GetBlumz(), 2))};
-
-        std::vector<Double_t> trackParameters[2];
-        std::vector<Double_t> trackParametersErr[2];
-        std::vector<Double_t> chargedVtx;
-        std::vector<Double_t> chargedVtxErr;
-
-        trackParameters[0].clear();
-        trackParameters[1].clear();
-        trackParametersErr[0].clear();
-        trackParametersErr[1].clear();
-
-        trackParameters[0].reserve(3);
-        trackParameters[1].reserve(3);
-        trackParametersErr[0].reserve(3);
-        trackParametersErr[1].reserve(3);
-
-        trackParameters[0].push_back(baseKin.trkKS[0][0]);
-        trackParameters[0].push_back(baseKin.trkKS[0][1]);
-        trackParameters[0].push_back(baseKin.trkKS[0][2]);
-        trackParameters[1].push_back(baseKin.trkKS[1][0]);
-        trackParameters[1].push_back(baseKin.trkKS[1][1]);
-        trackParameters[1].push_back(baseKin.trkKS[1][2]);
-
-        trackParametersErr[0].push_back(std::pow(1.5, 2) / 2.0);
-        trackParametersErr[0].push_back(std::pow(1.5, 2) / 2.0);
-        trackParametersErr[0].push_back(std::pow(1.8, 2) / 2.0);
-        trackParametersErr[1].push_back(std::pow(1.5, 2) / 2.0);
-        trackParametersErr[1].push_back(std::pow(1.5, 2) / 2.0);
-        trackParametersErr[1].push_back(std::pow(1.8, 2) / 2.0);
-
-        chargedVtx = {baseKin.KchrecKS[6],
-                      baseKin.KchrecKS[7],
-                      baseKin.KchrecKS[8]};
-
-        chargedVtxErr = {std::sqrt(baseKin.vtxcov[0][baseKin.vtakenKS[0]]),
-                         std::sqrt(baseKin.vtxcov[3][baseKin.vtakenKS[0]]),
-                         std::sqrt(baseKin.vtxcov[5][baseKin.vtakenKS[0]])};
-
-        pmKinFitObj.SetParameters(trackParameters, trackParametersErr, chargedVtx, chargedVtxErr, bhabha_mom, bhabha_mom_err, bhabha_vtx, bhabhaVtxErr);
-        errorCode = pmKinFitObj.Reconstruct();
-        pmKinFitObj.GetResults(baseKin.ParamPMKS,
-                   baseKin.ErrorsPMKS,
-                   baseKin.ParamPMFitKS,
-                   baseKin.ErrorsPMFitKS,
-                   baseKin.trkPMFitKS,
-                   baseKin.KchrecPMFitKS,
-                   baseKin.KchboostPMFitKS,
-                   baseKin.ipPMFitKS,
-                   baseKin.phiPMMomFitKS,
-                   baseKin.Chi2PMKinFitKS,
-                   baseKin.pullsPMFitKS);
-
-        //////////////////////////////////////////////////
-        // Perform KL
-        //////////////////////////////////////////////////
-
-        trackParameters[0].clear();
-        trackParameters[1].clear();
-        trackParametersErr[0].clear();
-        trackParametersErr[1].clear();
-
-        trackParameters[0].reserve(3);
-        trackParameters[1].reserve(3);
-        trackParametersErr[0].reserve(3);
-        trackParametersErr[1].reserve(3);
-
-        trackParameters[0].push_back(baseKin.trkKL[0][0]);
-        trackParameters[0].push_back(baseKin.trkKL[0][1]);
-        trackParameters[0].push_back(baseKin.trkKL[0][2]);
-        trackParameters[1].push_back(baseKin.trkKL[1][0]);
-        trackParameters[1].push_back(baseKin.trkKL[1][1]);
-        trackParameters[1].push_back(baseKin.trkKL[1][2]);
-
-        trackParametersErr[0].push_back(std::pow(1.5, 2) / 2.0);
-        trackParametersErr[0].push_back(std::pow(1.5, 2) / 2.0);
-        trackParametersErr[0].push_back(std::pow(1.8, 2) / 2.0);
-        trackParametersErr[1].push_back(std::pow(1.5, 2) / 2.0);
-        trackParametersErr[1].push_back(std::pow(1.5, 2) / 2.0);
-        trackParametersErr[1].push_back(std::pow(1.8, 2) / 2.0);
-
-        chargedVtx = {baseKin.KchrecKL[6],
-                      baseKin.KchrecKL[7],
-                      baseKin.KchrecKL[8]};
-
-        chargedVtxErr = {std::sqrt(baseKin.vtxcov[0][baseKin.vtakenKL[0]]),
-                         std::sqrt(baseKin.vtxcov[3][baseKin.vtakenKL[0]]),
-                         std::sqrt(baseKin.vtxcov[5][baseKin.vtakenKL[0]])};
-
-        pmKinFitObj.SetParameters(trackParameters, trackParametersErr, chargedVtx, chargedVtxErr, bhabha_mom, bhabha_mom_err, bhabha_vtx, bhabhaVtxErr);
-        errorCode = pmKinFitObj.Reconstruct();
-        pmKinFitObj.GetResults(baseKin.ParamPMKL,
-                   baseKin.ErrorsPMKL,
-                   baseKin.ParamPMFitKL,
-                   baseKin.ErrorsPMFitKL,
-                   baseKin.trkPMFitKL,
-                   baseKin.KchrecPMFitKL,
-                   baseKin.KchboostPMFitKL,
-                   baseKin.ipPMFitKL,
-                   baseKin.phiPMMomFitKL,
-                   baseKin.Chi2PMKinFitKL,
-                   baseKin.pullsPMFitKL);
-      }
-      ///////////////////////////////////////////////////////////////////
-
-      std::vector<Double_t>
-              kaonKSMomRec = {baseKin.KchrecKS[0], baseKin.KchrecKS[1], baseKin.KchrecKS[2], baseKin.KchrecKS[3]},
-              kaonKSMomBoost = {baseKin.KchboostKS[0], baseKin.KchboostKS[1], baseKin.KchboostKS[2], baseKin.KchboostKS[3]},
-              kaonKSPos = {baseKin.KchboostKS[6], baseKin.KchboostKS[7], baseKin.KchboostKS[8]},
-              kaonKLMomRec = {baseKin.KchrecKL[0], baseKin.KchrecKL[1], baseKin.KchrecKL[2], baseKin.KchrecKL[3]},
-              kaonKLMomBoost = {baseKin.KchboostKL[0], baseKin.KchboostKL[1], baseKin.KchboostKL[2], baseKin.KchboostKL[3]},
-              kaonKLPos = {baseKin.KchboostKL[6], baseKin.KchboostKL[7], baseKin.KchboostKL[8]};
-
-      kaonTimesFourPiRecRec = Obj.CalculateKaonProperTimes(kaonKLMomRec, kaonKLPos, kaonKSMomRec, kaonKSPos, baseKin.ipKL);
-      kaonTimesFourPiBoostRec = Obj.CalculateKaonProperTimes(kaonKLMomBoost, kaonKLPos, kaonKSMomRec, kaonKSPos, baseKin.ipKL);
-      kaonTimesFourPiRecBoost = Obj.CalculateKaonProperTimes(kaonKLMomRec, kaonKLPos, kaonKSMomBoost, kaonKSPos, baseKin.ipKL);
-      kaonTimesFourPiBoostBoost = Obj.CalculateKaonProperTimes(kaonKLMomBoost, kaonKLPos, kaonKSMomBoost, kaonKSPos, baseKin.ipKL);
-
-      if (pmKinFit)
-      {
-        std::vector<Double_t>
-              kaonKSMomFit = {baseKin.KchboostPMFitKS[0], baseKin.KchboostPMFitKS[1], baseKin.KchboostPMFitKS[2], baseKin.KchboostPMFitKS[3]},
-              kaonKSPosFit = {baseKin.KchboostPMFitKS[6], baseKin.KchboostPMFitKS[7], baseKin.KchboostPMFitKS[8]},
-              kaonKLMomFit = {baseKin.KchboostPMFitKL[0], baseKin.KchboostPMFitKL[1], baseKin.KchboostPMFitKL[2], baseKin.KchboostPMFitKL[3]},
-              kaonKLPosFit = {baseKin.KchboostPMFitKL[6], baseKin.KchboostPMFitKL[7], baseKin.KchboostPMFitKL[8]};
-
-        kaonTimesFourPiFitBoost = Obj.CalculateKaonProperTimes(kaonKLMomFit, kaonKLPosFit, kaonKSMomBoost, kaonKSPos, baseKin.ipPMFitKL);
-        kaonTimesFourPiBoostFit = Obj.CalculateKaonProperTimes(kaonKLMomBoost, kaonKLPos, kaonKSMomFit, kaonKSPosFit, baseKin.ipKL);
-        kaonTimesFourPiFitFit = Obj.CalculateKaonProperTimes(kaonKLMomFit, kaonKLPosFit, kaonKSMomFit, kaonKSPosFit, baseKin.ipPMFitKL);
-      }
-
-      cutter.UpdateStats(mctruth);
-
-      baseKin.cuts.clear();
-      baseKin.cuts.resize(cutter.GetCuts().size());
-
-      for (Int_t iter = 0; iter < cutter.GetCuts().size(); iter++)
-        if (cutter.PassCut(iter))
-          baseKin.cuts[iter] = 1;
-        else if (!cutter.PassCut(iter))
-        {
-          baseKin.cuts[iter] = 0;
-
-          if (mctruth == mctruthSignal)
-          {
-            passed = true;
-            mctruth = -1;
-          }
-        }
-    }
-    else if (hypoCode == KLOE::HypothesisCode::SIGNAL || hypoCode == KLOE::HypothesisCode::THREE_PI0 || hypoCode == KLOE::HypothesisCode::SEMILEPTONIC)
-    {
-      // Calculate variables for tracks which hit calorimeter
-      // For initial double pion hypothesis
-      eventAnalysis->calculateTrackTOF(baseKin.vtaken, baseKin.Asstr, baseKin.Asscl, baseKin.Assleng, baseKin.Enecl, baseKin.Xcl, baseKin.Ycl, baseKin.Zcl, baseKin.Tcl, baseKin.trknew, baseKin.trknewCluster, baseKin.trknewDT);
-
-      // For initial electron-pion hypothesis
-      eventAnalysis->calculateTrackTOF(baseKin.vtaken, baseKin.Asstr, baseKin.Asscl, baseKin.Assleng, baseKin.Enecl, baseKin.Xcl, baseKin.Ycl, baseKin.Zcl, baseKin.Tcl, baseKin.trkElectron, baseKin.trkElectronCluster, baseKin.trkElectronDT);
-
-      // For initial muon-pion hypothesis
-      eventAnalysis->calculateTrackTOF(baseKin.vtaken, baseKin.Asstr, baseKin.Asscl, baseKin.Assleng, baseKin.Enecl, baseKin.Xcl, baseKin.Ycl, baseKin.Zcl, baseKin.Tcl, baseKin.trkMuon, baseKin.trkMuonCluster, baseKin.trkMuonDT);
-
-      // -----------------------------------------------------------------------
-      // Boost of the charged part of the decay
-
-      BoostMethodObj.KaonMomFromBoost(baseKin.Kchrecnew, baseKin.phi_mom, baseKin.Kchboostnew);
-      BoostMethodObj.KaonMomFromBoost(baseKin.KchrecElectron, baseKin.phi_mom, baseKin.KchboostElectron);
-      BoostMethodObj.KaonMomFromBoost(baseKin.KchrecMuon, baseKin.phi_mom, baseKin.KchboostMuon);
-
-      Double_t X_line[3] = {baseKin.Kchboostnew[6],
-                            baseKin.Kchboostnew[7],
-                            baseKin.Kchboostnew[8]}, // Vertex laying on the line
-          p[3] = {baseKin.Kchboostnew[0],
-                  baseKin.Kchboostnew[1],
-                  baseKin.Kchboostnew[2]}, // Direction of the line
-          xB[3] = {baseKin.bhabha_vtx[0],
-                   baseKin.bhabha_vtx[1],
-                   baseKin.bhabha_vtx[2]}, // Bhabha vertex - laying on the plane
-          plane_perp[3] = {baseKin.phi_mom[0],
-                           baseKin.phi_mom[1],
-                           0.}; // Vector perpendicular to the plane from Bhabha momentum
-
-      eventAnalysis->IPBoostCorr(X_line, p, xB, plane_perp, baseKin.ipnew);
-
-      baseKin.ipnew[0] = baseKin.bhabha_vtx[0];
-      baseKin.ipnew[1] = baseKin.bhabha_vtx[1];
-      // z coordinate of the IP is set to the Bhabha vertex z coordinate if it differs by more than 2 cm
-      if (std::abs(baseKin.ipnew[2] - baseKin.bhabha_vtx[2]) > 2.8)
-        baseKin.ipnew[2] = baseKin.bhabha_vtx[2];
-
-      // ----------------------------------------------------------------------
-
-      // Application of the cuts
-      // 1. Invariant mass of the charged kaon
-      // 2. Missing energy Qmiss
-
-      // Preserve original MC truth for statistical cut accounting.
-      // The analysis flow below may re-label mctruth for output bookkeeping.
-      const Int_t mctruthForCutStats = mctruth;
-
-      for (Int_t comp = 0; comp < 3; comp++)
-      {
-        MissMom[comp] = baseKin.Kchboostnew[comp] - baseKin.Kchrecnew[comp];
-      }
-
-      Pmiss = std::sqrt(std::pow(MissMom[0], 2) + std::pow(MissMom[1], 2) + std::pow(MissMom[2], 2));
-      Emiss = baseKin.Kchboostnew[3] - baseKin.Kchrecnew[3];
-
-      baseKin.Qmiss = std::sqrt(std::pow(Emiss, 2) + std::pow(Pmiss, 2));
-
-      std::vector<Double_t> cluster[5];
-
-      cluster[0].assign(dataAccess.GetXCl().begin(), dataAccess.GetXCl().end());
-      cluster[1].assign(dataAccess.GetYCl().begin(), dataAccess.GetYCl().end());
-      cluster[2].assign(dataAccess.GetZCl().begin(), dataAccess.GetZCl().end());
-      cluster[3].assign(dataAccess.GetTCl().begin(), dataAccess.GetTCl().end());
-      cluster[4].assign(dataAccess.GetEneCl().begin(), dataAccess.GetEneCl().end());
-
-      std::vector<Double_t>
-          bhabha_mom_err = {dataAccess.GetBpxErr(),
-                            dataAccess.GetBpyErr(),
-                            dataAccess.GetBpzErr(),
-                            dataAccess.GetBRootsErr()},
-          bhabha_mom = {dataAccess.GetBpx(),
-                        dataAccess.GetBpy(),
-                        dataAccess.GetBpz(),
-                        dataAccess.GetBRoots()},
-          bhabha_vtx = {dataAccess.GetBx(),
-                        dataAccess.GetBy(),
-                        dataAccess.GetBz()},
-          gamma_mom_final[4];
-
-      gamma_mom_final[0].resize(8);
-      gamma_mom_final[1].resize(8);
-      gamma_mom_final[2].resize(8);
-      gamma_mom_final[3].resize(8);
-
-      // Trilateration Kin Fit + Results
-      trilatKinFitObj.SetParameters(cluster, neuclulist, bhabha_mom, bhabha_mom_err, bhabha_vtx);
-      errorCode = trilatKinFitObj.Reconstruct();
-      trilatKinFitObj.GetResults(baseKin.bunchnum, baseKin.ipTriKinFit, baseKin.g4takenTriKinFit, gamma_mom_final, baseKin.KnetriKinFit, baseKin.neuVtxTriKinFit, baseKin.Chi2TriKinFit, baseKin.pullsTriKinFit);
-
-      baseKin.gammaMomTriKinFit1.assign(gamma_mom_final[0].begin(), gamma_mom_final[0].end());
-      baseKin.gammaMomTriKinFit2.assign(gamma_mom_final[1].begin(), gamma_mom_final[1].end());
-      baseKin.gammaMomTriKinFit3.assign(gamma_mom_final[2].begin(), gamma_mom_final[2].end());
-      baseKin.gammaMomTriKinFit4.assign(gamma_mom_final[3].begin(), gamma_mom_final[3].end());
-
       if (errorCode != ErrorHandling::ErrorCodes::NO_ERROR)
       {
         LOG_PHYSICS_ERROR(logger, errorCode, mctruth, ErrorHandling::LogFiles::LogType::ERROR);
@@ -1123,33 +631,18 @@ int InitialAnalysis_ks_pm_tag_3pi0(TChain &chain, Controls::FileType &fileTypeOp
         }
         else
         {
-          neuclulist.clear();
           ++show_progress;
           continue;
         }
       }
       else
       {
-        genVarClassifier.MCvsReconstructedClustersComparator(neuclulist, baseKin.g4takenTriKinFit, dataAccess.GetPNum1(), baseKin.ntmc, dataAccess.GetMother(), dataAccess.GetVtxMC(), dataAccess.GetPidMC(), dataAccess.GetKine(), dataAccess.GetKinMom(), baseKin.goodClustersTriKinFit);
-
-        errorCode = TriangleRec(baseKin.g4takenTriKinFit, cluster, neuclulist, bhabha_mom, baseKin.Kchboostnew, baseKin.ipnew, baseKin.Knerec, gamma_mom_final, baseKin.minv4gam, baseKin.trcfinal, logger);
-
-        std::vector<Double_t> gamma_mom_final_triangle[4];
-        gamma_mom_final_triangle[0].resize(4);
-        gamma_mom_final_triangle[1].resize(4);
-        gamma_mom_final_triangle[2].resize(4);
-        gamma_mom_final_triangle[3].resize(4);
-
-        TriangleVtxRec(cluster, neuclulist, bhabha_mom, baseKin.ipnew, baseKin.Kchboostnew, baseKin.g4takenTriangle, gamma_mom_final_triangle, baseKin.KnerecTriangle, baseKin.minv4gamTriangle, baseKin.TrcSumTriangle, logger);
-
-        genVarClassifier.MCvsReconstructedClustersComparator(neuclulist, baseKin.g4takenTriangle, dataAccess.GetPNum1(), baseKin.ntmc, dataAccess.GetMother(), dataAccess.GetVtxMC(), dataAccess.GetPidMC(), dataAccess.GetKine(), dataAccess.GetKinMom(), baseKin.goodClustersTriangle);
-
         if (errorCode != ErrorHandling::ErrorCodes::NO_ERROR)
         {
           LOG_PHYSICS_ERROR(logger, errorCode, mctruth, ErrorHandling::LogFiles::LogType::ERROR);
           noError = false;
 
-          TrcSum = -999.;
+          baseKin.TrcSumTriangle = -999.;
 
           if (mctruth == mctruthSignal)
           {
@@ -1160,77 +653,16 @@ int InitialAnalysis_ks_pm_tag_3pi0(TChain &chain, Controls::FileType &fileTypeOp
           }
           else
           {
-            neuclulist.clear();
             ++show_progress;
             continue;
           }
         }
         else
         {
-          baseKin.gammaMomTriangle1.assign(gamma_mom_final[0].begin(), gamma_mom_final[0].end());
-          baseKin.gammaMomTriangle2.assign(gamma_mom_final[1].begin(), gamma_mom_final[1].end());
-          baseKin.gammaMomTriangle3.assign(gamma_mom_final[2].begin(), gamma_mom_final[2].end());
-          baseKin.gammaMomTriangle4.assign(gamma_mom_final[3].begin(), gamma_mom_final[3].end());
-
-          baseKin.gammaMomTriangleTotal1.assign(gamma_mom_final_triangle[0].begin(), gamma_mom_final_triangle[0].end());
-          baseKin.gammaMomTriangleTotal2.assign(gamma_mom_final_triangle[1].begin(), gamma_mom_final_triangle[1].end());
-          baseKin.gammaMomTriangleTotal3.assign(gamma_mom_final_triangle[2].begin(), gamma_mom_final_triangle[2].end());
-          baseKin.gammaMomTriangleTotal4.assign(gamma_mom_final_triangle[3].begin(), gamma_mom_final_triangle[3].end());
-
-          TrcSum = baseKin.trcfinal[0] + baseKin.trcfinal[1] + baseKin.trcfinal[2] + baseKin.trcfinal[3];
-
-          // Pairing of photons to pions and pion reconstruction
-
-          for (Int_t i = 0; i < nPhotons; i++)
-          {
-            photons[i].FillFourMom(gamma_mom_final[i][0],
-                                   gamma_mom_final[i][1],
-                                   gamma_mom_final[i][2],
-                                   gamma_mom_final[i][3]);
-          }
-
-          std::vector<Int_t> bestPairingIndex1;
-
-          neutRec.PhotonPairingToPi0(photons, bestPairingIndex1);
-          neutRec.Pi0Reconstruction(pions);
-
-          for (Int_t i = 0; i < 4; i++)
-          {
-            baseKin.pi01[i] = pions[0].fourMom[i];
-            baseKin.pi02[i] = pions[1].fourMom[i];
-          }
-
-          baseKin.pi01[4] = pions[0].totalMomentum;
-          baseKin.pi01[5] = pions[0].mass;
-
-          baseKin.pi02[4] = pions[1].totalMomentum;
-          baseKin.pi02[5] = pions[1].mass;
-          ///////////////////////////////////////////////////////////////////
-
-          // Looking for pion pairing to omega
-
-          std::vector<Int_t> bestPairingOmegaNeutral, bestPairingOmegaCharged;
-
-          chargedPions[0].FillFourMom(baseKin.trkClosest[0][0],
-                                      baseKin.trkClosest[0][1],
-                                      baseKin.trkClosest[0][2],
-                                      baseKin.trkClosest[0][3]);
-          chargedPions[1].FillFourMom(baseKin.trkClosest[1][0],
-                                      baseKin.trkClosest[1][1],
-                                      baseKin.trkClosest[1][2],
-                                      baseKin.trkClosest[1][3]);
-
-          neutRec.PhotonPairingToPi0WithOmega(photons, chargedPions, bestPairingOmegaNeutral, bestPairingOmegaCharged, omega, pionsOmega);
-
-          omega.total[6] = baseKin.KchrecClosest[6];
-          omega.total[7] = baseKin.KchrecClosest[7];
-          omega.total[8] = baseKin.KchrecClosest[8]; // Use kaon decay z vertex as omega z vertex - better resolution
-
-          if (neuclulist.size() >= 6)
+          if (baseKin.neutralCluList.size() >= 6)
           {
             // 4 clusters chosen with the trilateration + 2 remaining clusters
             // To keep the statistical independence of the samples
-            errorCode = neutRec.ReconstructSixGammaVertexWithFourTaken(cluster, neuclulist, baseKin.g4takenTriKinFit, baseKin.g6takenSix, baseKin.bestError, KnerecSix, photonFourMomSix);
 
             if (errorCode != ErrorHandling::ErrorCodes::NO_ERROR)
             {
@@ -1245,19 +677,15 @@ int InitialAnalysis_ks_pm_tag_3pi0(TChain &chain, Controls::FileType &fileTypeOp
                 }
                 else
                 {
-                  neuclulist.clear();
                   ++show_progress;
                   continue;
                 }
               }
 
-              baseKin.bestError = 999999.;
-              KnerecSix.total = {0., 0., 0., 0., 0., 0., 0., 0., 0.};
-              photonFourMomSix = std::vector<KLOE::neutralParticle>(6, KLOE::neutralParticle());
             }
             else
             {
-              genVarClassifier.MCvsReconstructedClustersComparator(neuclulist, baseKin.g6takenSix, dataAccess.GetPNum1(), baseKin.ntmc, dataAccess.GetMother(), dataAccess.GetVtxMC(), dataAccess.GetPidMC(), dataAccess.GetKine(), dataAccess.GetKinMom(), baseKin.goodClustersSix);
+              genVarClassifier.MCvsReconstructedClustersComparator(baseKin.neutralCluList, baseKin.g6takenSix, dataAccess.GetPNum1(), baseKin.ntmc, dataAccess.GetMother(), dataAccess.GetVtxMC(), dataAccess.GetPidMC(), dataAccess.GetKine(), dataAccess.GetKinMom(), baseKin.goodClustersSix);
             }
             
           }
@@ -1276,7 +704,6 @@ int InitialAnalysis_ks_pm_tag_3pi0(TChain &chain, Controls::FileType &fileTypeOp
               }
               else
               {
-                neuclulist.clear();
                 ++show_progress;
                 continue;
               }
@@ -1289,7 +716,6 @@ int InitialAnalysis_ks_pm_tag_3pi0(TChain &chain, Controls::FileType &fileTypeOp
           ///////////////////////////////////////////////////////////////////
 
           // Signal Global Kinematic Fit
-
           std::vector<Double_t>
               trackParameters[2],
               trackParametersErr[2],
@@ -1316,11 +742,11 @@ int InitialAnalysis_ks_pm_tag_3pi0(TChain &chain, Controls::FileType &fileTypeOp
 
           for (Int_t k = 0; k < 4; k++)
           {
-            clusterChosen[k].push_back(dataAccess.GetXCl()[neuclulist[baseKin.g4takenTriKinFit[k]] - 1]);
-            clusterChosen[k].push_back(dataAccess.GetYCl()[neuclulist[baseKin.g4takenTriKinFit[k]] - 1]);
-            clusterChosen[k].push_back(dataAccess.GetZCl()[neuclulist[baseKin.g4takenTriKinFit[k]] - 1]);
-            clusterChosen[k].push_back(dataAccess.GetTCl()[neuclulist[baseKin.g4takenTriKinFit[k]] - 1]);
-            clusterChosen[k].push_back(dataAccess.GetEneCl()[neuclulist[baseKin.g4takenTriKinFit[k]] - 1]);
+            clusterChosen[k].push_back(dataAccess.GetXCl()[baseKin.neutralCluList[baseKin.g4takenTriKinFit[k]] - 1]);
+            clusterChosen[k].push_back(dataAccess.GetYCl()[baseKin.neutralCluList[baseKin.g4takenTriKinFit[k]] - 1]);
+            clusterChosen[k].push_back(dataAccess.GetZCl()[baseKin.neutralCluList[baseKin.g4takenTriKinFit[k]] - 1]);
+            clusterChosen[k].push_back(dataAccess.GetTCl()[baseKin.neutralCluList[baseKin.g4takenTriKinFit[k]] - 1]);
+            clusterChosen[k].push_back(dataAccess.GetEneCl()[baseKin.neutralCluList[baseKin.g4takenTriKinFit[k]] - 1]);
           }
 
           for (Int_t k = 6; k < 9; k++)
@@ -1542,7 +968,7 @@ int InitialAnalysis_ks_pm_tag_3pi0(TChain &chain, Controls::FileType &fileTypeOp
             gammaMomPMFit[2].resize(8);
             gammaMomPMFit[3].resize(8);
 
-            errorCode = TriangleRec(baseKin.g4takenTriKinFit, cluster, neuclulist, baseKin.phiPMMomFit, baseKin.KchboostPMFit, baseKin.ipPMFit, baseKin.KnerecPMFit, gammaMomPMFit, baseKin.minv4gamPMFit, baseKin.trcfinalPMFit, logger);
+            errorCode = TriangleRec(baseKin.g4takenTriKinFit, cluster, baseKin.neutralCluList, baseKin.phiPMMomFit, baseKin.KchboostPMFit, baseKin.ipPMFit, baseKin.KnerecPMFit, gammaMomPMFit, baseKin.minv4gamPMFit, baseKin.trcfinalPMFit, logger);
 
             baseKin.gammaMomPMFit1.assign(gammaMomPMFit[0].begin(), gammaMomPMFit[0].end());
             baseKin.gammaMomPMFit2.assign(gammaMomPMFit[1].begin(), gammaMomPMFit[1].end());
@@ -1582,11 +1008,11 @@ int InitialAnalysis_ks_pm_tag_3pi0(TChain &chain, Controls::FileType &fileTypeOp
               {
                 clusterChosen[k].clear();
 
-                clusterChosen[k].push_back(dataAccess.GetXCl()[neuclulist[baseKin.g4takenTriKinFit[k]] - 1]);
-                clusterChosen[k].push_back(dataAccess.GetYCl()[neuclulist[baseKin.g4takenTriKinFit[k]] - 1]);
-                clusterChosen[k].push_back(dataAccess.GetZCl()[neuclulist[baseKin.g4takenTriKinFit[k]] - 1]);
-                clusterChosen[k].push_back(dataAccess.GetTCl()[neuclulist[baseKin.g4takenTriKinFit[k]] - 1]);
-                clusterChosen[k].push_back(dataAccess.GetEneCl()[neuclulist[baseKin.g4takenTriKinFit[k]] - 1]);
+                clusterChosen[k].push_back(dataAccess.GetXCl()[baseKin.neutralCluList[baseKin.g4takenTriKinFit[k]] - 1]);
+                clusterChosen[k].push_back(dataAccess.GetYCl()[baseKin.neutralCluList[baseKin.g4takenTriKinFit[k]] - 1]);
+                clusterChosen[k].push_back(dataAccess.GetZCl()[baseKin.neutralCluList[baseKin.g4takenTriKinFit[k]] - 1]);
+                clusterChosen[k].push_back(dataAccess.GetTCl()[baseKin.neutralCluList[baseKin.g4takenTriKinFit[k]] - 1]);
+                clusterChosen[k].push_back(dataAccess.GetEneCl()[baseKin.neutralCluList[baseKin.g4takenTriKinFit[k]] - 1]);
               }
 
               for (Int_t k = 6; k < 9; k++)
@@ -1662,7 +1088,6 @@ int InitialAnalysis_ks_pm_tag_3pi0(TChain &chain, Controls::FileType &fileTypeOp
               mctruth = -1;
             }
             {
-              neuclulist.clear();
               ++show_progress;
               continue;
             }
@@ -1960,7 +1385,7 @@ int InitialAnalysis_ks_pm_tag_3pi0(TChain &chain, Controls::FileType &fileTypeOp
           {"Asstr", baseKin.Asstr},
           {"vtakenElectron", baseKin.vtakenElectron},
           {"vtakenMuon", baseKin.vtakenMuon},
-          {"neutralClustersList", neuclulist}};
+          {"neutralClustersList", baseKin.neutralCluList}};
 
       std::map<std::string, std::vector<Double_t>> floatArrays = {
           {"Xcl", baseKin.Xcl},
@@ -2153,8 +1578,6 @@ int InitialAnalysis_ks_pm_tag_3pi0(TChain &chain, Controls::FileType &fileTypeOp
       errorCode = ErrorHandling::ErrorCodes::CHARGED_KAON_MASS_PRE;
     }
     // ------------------------------------------------------------------
-
-    neuclulist.clear(); // Clear the list of neutral clusters for the next event
 
     ++show_progress; // Progress of the loading bar
   }

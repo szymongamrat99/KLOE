@@ -327,8 +327,6 @@ namespace KLOE
         Dtrec = 0.0,
         Dtboostlor = 0.0,
         TclOld[50] = {0.0},
-        cluster[5][200] = {{0.0}},
-        bhabha_vtx[3] = {0.0},
         T0step1 = 0.0,
         Chi2 = 0.0,
         minv4gam = 0.0,
@@ -384,6 +382,8 @@ namespace KLOE
         Chi2PMKinFitKS = 0.0,
         Chi2PMKinFitKL = 0.0,
         Chi2NeuKinFit = 0.0,
+        Chi2ThreePi0KinFit = 0.0,
+        Chi2SemileptonicKinFit = 0.0,
         Curv1 = 0.0,
         Phiv1 = 0.0,
         Cotv1 = 0.0,
@@ -391,6 +391,7 @@ namespace KLOE
         Phiv2 = 0.0,
         Cotv2 = 0.0,
         bestError = 999999.0,
+        bestErrorFourTaken = 999999.0,
         TrcSumTriangle = 0.0;
 
     Int_t
@@ -602,7 +603,12 @@ namespace KLOE
         phiPMMomFitKL,
         phiPMMomFitKS,
         phiNeuMomFit,
-        KnereclorNeutralFit;
+        KnereclorNeutralFit,
+        
+        cluster[5],
+        bhabha_mom_err,
+        bhabha_mom,
+        bhabha_vtx;
 
     std::vector<Int_t>
         vtaken,
@@ -621,15 +627,19 @@ namespace KLOE
         g4takenTriKinFit,
         g4takenTriangle,
         g6takenSix,
+        g6takenSixFourTaken,
         goodClustersTriKinFit,
         goodClustersTriangle,
         goodClustersSix,
+        goodClustersSixFourTaken,
         ncll,
         Asstr,
         vtakenElectron,
         vtakenMuon,
         trackWithCluster,
-        clusterWithTrack;
+        clusterWithTrack,
+        chargedVtxList,
+        neutralCluList;
 
     void resize()
     {
@@ -969,6 +979,23 @@ namespace KLOE
       PhivMC.clear();
       CotvMC.clear();
 
+      chargedVtxList.clear();
+      neutralCluList.clear();
+
+      cluster[0].clear();
+      cluster[1].clear();
+      cluster[2].clear();
+      cluster[3].clear();
+      cluster[4].clear();
+
+      bhabha_mom.clear();
+      bhabha_mom_err.clear();
+      bhabha_vtx.clear();
+
+      g6takenSixFourTaken.clear();
+      goodClustersSixFourTaken.clear();
+      bestErrorFourTaken = 999999.0;
+
       minv4gam = 0.0;
       minv4gamTriangle = 0.0;
       minv4gamPMFit = 0.0;
@@ -978,6 +1005,7 @@ namespace KLOE
       kaonNeTimeLAB = 0.0;
       kaonNeTimeCM = 0.0;
       TrcSumTriangle = 999.0;
+      bestError = 999999.;
       other_flag = 0;
       isr_flag = 0;
       mctruth_int = 0;
@@ -985,6 +1013,16 @@ namespace KLOE
       mcflag = 0;
       has_ks_pm = 0;
       has_kl_pm = 0;
+
+      Chi2SignalKinFit = 999999.;
+      Chi2OmegaKinFit = 999999.;
+      Chi2TriKinFit = 999999.;
+      Chi2PMKinFit = 999999.;
+      Chi2PMKinFitKS = 999999.;
+      Chi2PMKinFitKL = 999999.;
+      Chi2NeuKinFit = 999999.;
+      Chi2ThreePi0KinFit = 999999.;
+      Chi2SemileptonicKinFit = 999999.;
     }
   };
 }

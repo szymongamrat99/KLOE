@@ -3,5 +3,5 @@
 
 namespace AuxiliaryMethods
 {
-  bool CheckVtxWithTwoTracks(const int howManyVertices, const std::vector<int> &iv, int &countVtx);
+  std::vector<int> CheckVtxWithTwoTracks(const std::vector<int> &iv);
 }

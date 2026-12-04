@@ -1,6 +1,6 @@
 #include "AnalysisSegments.h"
 
-AnalysisSegments::AnalysisSegments(const KLOE::DataAccessWrapper &dataAccess, const Int_t nPhotons, const Double_t minEnergy, const Int_t mctruthSignal, KLOE::BaseKinematics &baseKin, KLOE::pm00 &obj, ErrorHandling::ErrorLogs &logger) : _dataAccess(dataAccess), _nPhotons(nPhotons), _minEnergy(minEnergy), _mctruthSignal(mctruthSignal), _baseKin(baseKin), _obj(obj), _logger(logger), _genVarClassifier() {}
+AnalysisSegments::AnalysisSegments(const KLOE::DataAccessWrapper &dataAccess, const Int_t nPhotons, const Double_t minEnergy, const Int_t mctruthSignal, KLOE::BaseKinematics &baseKin, KLOE::pm00 &obj, ErrorHandling::ErrorLogs &logger, KLOE::TrilaterationReconstructionKinFit &trilatKinFitObj, KLOE::SignalKinFit &signalKinFitObj, KLOE::OmegaKinFit &omegaKinFitObj, KLOE::PMKinFit &pmKinFitObj, KLOE::NeutralKinFit &neutralKinFitObj, KLOE::ThreePi0KinFit &threePi0KinFitObj, KLOE::NeutralReconstruction &neutRec) : _dataAccess(dataAccess), _nPhotons(nPhotons), _minEnergy(minEnergy), _mctruthSignal(mctruthSignal), _baseKin(baseKin), _obj(obj), _logger(logger), _trilatKinFitObj(trilatKinFitObj), _signalKinFitObj(signalKinFitObj), _omegaKinFitObj(omegaKinFitObj), _pmKinFitObj(pmKinFitObj), _neutralKinFitObj(neutralKinFitObj), _threePi0KinFitObj(threePi0KinFitObj), _neutRec(neutRec), _genVarClassifier() {}
 
 // MC Truth classification of events
 void AnalysisSegments::MCTruthClassification()
@@ -104,7 +104,7 @@ void AnalysisSegments::GeneratedVariablesFetch(KLOE::KaonProperTimes &kaonTimesM
 }
 
 // Neutral part preselection checks
-ErrorHandling::ErrorCodes AnalysisSegments::NeutralPartPreselectionChecks(std::vector<Int_t> &neuclulist)
+ErrorHandling::ErrorCodes AnalysisSegments::NeutralPartPreselectionChecks()
 {
   // Finding neutral clusters using the generated variables classifier
   _errorCode = _genVarClassifier.FindNeutralCluster(_dataAccess.GetNClu(),
@@ -114,17 +114,121 @@ ErrorHandling::ErrorCodes AnalysisSegments::NeutralPartPreselectionChecks(std::v
                                                     _nPhotons,
                                                     _minEnergy,
                                                     _logger,
-                                                    neuclulist);
+                                                    _baseKin.neutralCluList);
 
   // Preselection: at least nPhotons neutral clusters with energy above the minimum threshold
 
   if (_errorCode == ErrorHandling::ErrorCodes::NO_ERROR)
   {
-    _preselectionStepCode[PreselectionStep::NEUTRAL_PART] = 1;
+    _preselectionStepCode[PreselectionStep::NEUTRAL_PART_CLU_NUM] = 1;
   }
   else
   {
-    _preselectionStepCode[PreselectionStep::NEUTRAL_PART] = 0;
+    _preselectionStepCode[PreselectionStep::NEUTRAL_PART_CLU_NUM] = 0;
+  }
+
+  return _errorCode;
+}
+
+ErrorHandling::ErrorCodes AnalysisSegments::MakeNeutralReconstruction(KLOE::kaonNeutral &KnerecSix, std::vector<KLOE::neutralParticle> &photonFourMomSix, KLOE::kaonNeutral &KnerecSixFourTaken, std::vector<KLOE::neutralParticle> &photonFourMomSixFourTaken, KLOE::HypothesisCode hypothesis)
+{
+  const Int_t nGammas = _baseKin.neutralCluList.size();
+  const Bool_t 
+            isHypo3pi0Tag = (hypothesis == KLOE::HypothesisCode::TAG_3PI0),
+            isHypoSignal =  (hypothesis == KLOE::HypothesisCode::SIGNAL),
+            isHypo3pi0 = (hypothesis == KLOE::HypothesisCode::THREE_PI0),
+            isHypoSemileptonicTag = (hypothesis == KLOE::HypothesisCode::TAG_SEMILEPTONIC),
+            isHypoKsPMTag = (hypothesis == KLOE::HypothesisCode::TAG_KS_PM);
+
+  _baseKin.cluster[0].assign(_dataAccess.GetXCl().begin(), _dataAccess.GetXCl().end());
+  _baseKin.cluster[1].assign(_dataAccess.GetYCl().begin(), _dataAccess.GetYCl().end());
+  _baseKin.cluster[2].assign(_dataAccess.GetZCl().begin(), _dataAccess.GetZCl().end());
+  _baseKin.cluster[3].assign(_dataAccess.GetTCl().begin(), _dataAccess.GetTCl().end());
+  _baseKin.cluster[4].assign(_dataAccess.GetEneCl().begin(), _dataAccess.GetEneCl().end());
+
+  _baseKin.bhabha_mom_err = {_dataAccess.GetBpxErr(),
+                             _dataAccess.GetBpyErr(),
+                             _dataAccess.GetBpzErr(),
+                             _dataAccess.GetBRootsErr()};
+  _baseKin.bhabha_mom = {_dataAccess.GetBpx(),
+                         _dataAccess.GetBpy(),
+                         _dataAccess.GetBpz(),
+                         _dataAccess.GetBRoots()};
+  _baseKin.bhabha_vtx = {_dataAccess.GetBx(),
+                         _dataAccess.GetBy(),
+                         _dataAccess.GetBz()};
+
+  // 4 photon Trilateration Kin Fit + Results
+  if (nGammas >= 4)
+  {
+    std::vector<Double_t> gamma_mom_final[4];
+
+    gamma_mom_final[0].resize(8);
+    gamma_mom_final[1].resize(8);
+    gamma_mom_final[2].resize(8);
+    gamma_mom_final[3].resize(8);
+
+    // Make trilateration for 4 photons
+    _trilatKinFitObj.SetParameters(_baseKin.cluster, _baseKin.neutralCluList, _baseKin.bhabha_mom, _baseKin.bhabha_mom_err, _baseKin.bhabha_vtx);
+    _errorCode = _trilatKinFitObj.Reconstruct();
+
+    if (_errorCode != ErrorHandling::ErrorCodes::NO_ERROR)
+      return _errorCode;
+
+    _trilatKinFitObj.GetResults(_baseKin.bunchnum, _baseKin.ipTriKinFit, _baseKin.g4takenTriKinFit, gamma_mom_final, _baseKin.KnetriKinFit, _baseKin.neuVtxTriKinFit, _baseKin.Chi2TriKinFit, _baseKin.pullsTriKinFit);
+
+    _baseKin.gammaMomTriKinFit1.assign(gamma_mom_final[0].begin(), gamma_mom_final[0].end());
+    _baseKin.gammaMomTriKinFit2.assign(gamma_mom_final[1].begin(), gamma_mom_final[1].end());
+    _baseKin.gammaMomTriKinFit3.assign(gamma_mom_final[2].begin(), gamma_mom_final[2].end());
+    _baseKin.gammaMomTriKinFit4.assign(gamma_mom_final[3].begin(), gamma_mom_final[3].end());
+    
+    // Compare reconstructed clusters with MC truth for Trilateration Kin Fit
+    _genVarClassifier.MCvsReconstructedClustersComparator(_baseKin.neutralCluList, _baseKin.g4takenTriKinFit, _dataAccess.GetPNum1(), _baseKin.ntmc, _dataAccess.GetMother(), _dataAccess.GetVtxMC(), _dataAccess.GetPidMC(), _dataAccess.GetKine(), _dataAccess.GetKinMom(), _baseKin.goodClustersTriKinFit);
+  }
+  // ----------------------------------------------------------------------------------------------------------------------
+
+
+  // Six Gamma Vertex Reconstruction - all alone are considered here
+  if (nGammas >= 6)
+  {
+    // Reconstruct 6 gamma vertex using four taken clusters
+    _errorCode = _neutRec.ReconstructSixGammaVertexWithFourTaken(_baseKin.cluster, _baseKin.neutralCluList, _baseKin.g4takenTriKinFit, _baseKin.g6takenSixFourTaken, _baseKin.bestErrorFourTaken, KnerecSixFourTaken, photonFourMomSixFourTaken);
+
+    if (_errorCode != ErrorHandling::ErrorCodes::NO_ERROR)
+    {
+      if (!isHypo3pi0Tag && !isHypo3pi0)
+      {
+        _errorCode = ErrorHandling::ErrorCodes::NO_ERROR;
+        return _errorCode;
+      }
+      else
+        goto omit1;
+    }
+      
+    // Compare reconstructed clusters with MC truth for Six Gamma Vertex Reconstruction
+    _genVarClassifier.MCvsReconstructedClustersComparator(_baseKin.neutralCluList, _baseKin.g6takenSixFourTaken, _dataAccess.GetPNum1(), _baseKin.ntmc, _dataAccess.GetMother(), _dataAccess.GetVtxMC(), _dataAccess.GetPidMC(), _dataAccess.GetKine(), _dataAccess.GetKinMom(), _baseKin.goodClustersSixFourTaken);
+
+    // -----------------------------------------------------------------------------------------------------------------------
+
+    omit1:
+    // Reconstruct 6 gamma vertex using all six clusters
+    _errorCode = _neutRec.ReconstructSixGammaVertex(_baseKin.cluster, _baseKin.neutralCluList, _baseKin.g6takenSix, _baseKin.bestError, KnerecSix, photonFourMomSix);
+
+    if (_errorCode != ErrorHandling::ErrorCodes::NO_ERROR)
+    {
+      if (!isHypo3pi0Tag && !isHypo3pi0)
+      {
+        _errorCode = ErrorHandling::ErrorCodes::NO_ERROR;
+        return _errorCode;
+      }
+      else
+        goto omit2;
+    }
+
+    // Compare reconstructed clusters with MC truth for Six Gamma Vertex Reconstruction
+    _genVarClassifier.MCvsReconstructedClustersComparator(_baseKin.neutralCluList, _baseKin.g6takenSix, _dataAccess.GetPNum1(), _baseKin.ntmc, _dataAccess.GetMother(), _dataAccess.GetVtxMC(), _dataAccess.GetPidMC(), _dataAccess.GetKine(), _dataAccess.GetKinMom(), _baseKin.goodClustersSix);
+
+    omit2:
   }
 
   return _errorCode;
