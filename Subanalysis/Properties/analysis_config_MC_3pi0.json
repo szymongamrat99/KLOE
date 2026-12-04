@@ -32,7 +32,7 @@
         "kaonProperTimes": true
       },
       "cuts": {
-        "cutSet": "NONE"
+        "cutSet": "THREE_PI0_CONTROL_SAMPLE_TAG"
       }
     }
   },

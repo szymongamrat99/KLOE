@@ -155,10 +155,22 @@ StageResult AnalysisSegments::NeutralPartPreselectionChecks(Int_t nPhotons, Doub
   if (!std::isfinite(minEnergy) || minEnergy < 0)
     return {StageStatus::ERROR, ErrorHandling::ErrorCodes::RANGE};
 
-  const auto error = _genVarClassifier.FindNeutralCluster(_dataAccess.GetNClu(),
-                                                    _dataAccess.GetNTCl(),
-                                                    _dataAccess.GetAssCl().data(),
-                                                    _dataAccess.GetEneCl().data(),
+  const Int_t nclu = _dataAccess.GetNClu();
+  const Int_t ntcl = _dataAccess.GetNTCl();
+  if (nclu < 0 || ntcl < 0)
+    return chargedError(_logger, ErrorHandling::ErrorCodes::RANGE, "Negative neutral event counts");
+  const auto &associations = _dataAccess.GetAssCl();
+  const auto &energies = _dataAccess.GetEneCl();
+  if (associations.size() < static_cast<size_t>(ntcl) || energies.size() < static_cast<size_t>(nclu))
+    return chargedError(_logger, ErrorHandling::ErrorCodes::RANGE, "Incomplete neutral event arrays");
+  if (!std::all_of(energies.begin(), energies.begin() + nclu,
+                   [](Float_t value) { return std::isfinite(value); }))
+    return chargedError(_logger, ErrorHandling::ErrorCodes::NAN_VAL, "Non-finite cluster energy");
+
+  const auto error = _genVarClassifier.FindNeutralCluster(nclu,
+                                                    ntcl,
+                                                    associations.data(),
+                                                    energies.data(),
                                                     nPhotons,
                                                     minEnergy,
                                                     _logger,
@@ -206,9 +218,26 @@ StageResult AnalysisSegments::ReconstructSixGamma(KLOE::NeutralReconstruction &r
   if (_baseKin.neutralCluList.size() < 6)
     return {StageStatus::FAILED, ErrorHandling::ErrorCodes::LESS_THAN_SIX_NEUTRAL_CLUSTERS};
 
+  for (const auto index : _baseKin.neutralCluList)
+  {
+    if (index <= 0 ||
+        std::count(_baseKin.neutralCluList.begin(), _baseKin.neutralCluList.end(), index) != 1)
+      return chargedError(_logger, ErrorHandling::ErrorCodes::RANGE, "Invalid neutral cluster index");
+    for (const auto &component : _baseKin.cluster)
+    {
+      if (static_cast<size_t>(index) > component.size())
+        return chargedError(_logger, ErrorHandling::ErrorCodes::RANGE, "Incomplete neutral cluster data");
+      if (!std::isfinite(component[index - 1]))
+        return chargedError(_logger, ErrorHandling::ErrorCodes::NAN_VAL, "Non-finite neutral cluster data");
+    }
+  }
+
   const auto error = reconstruction.ReconstructSixGammaVertex(_baseKin.cluster, _baseKin.neutralCluList, _baseKin.g6takenSix, _baseKin.bestError, kaon, photons);
   if (error != ErrorHandling::ErrorCodes::NO_ERROR)
     return {StageStatus::ERROR, error};
+
+  if (!std::isfinite(_baseKin.bestError) || !finitePrefix(kaon.total, 10))
+    return chargedError(_logger, ErrorHandling::ErrorCodes::NAN_VAL, "Non-finite six-gamma reconstruction");
 
   if (_baseKin.mcflag == 1)
   {
@@ -287,24 +316,33 @@ StageResult AnalysisSegments::PrepareChargedInputs(ChargedInputs &inputs)
   inputs = {};
   inputs.nv = _dataAccess.GetNV();
   inputs.ntv = _dataAccess.GetNTV();
-  if (inputs.nv < 0 || inputs.ntv < 0 ||
-      _dataAccess.GetIv().size() < static_cast<size_t>(inputs.ntv) ||
-      _dataAccess.GetCurv().size() < static_cast<size_t>(inputs.ntv) ||
-      _dataAccess.GetPxtv().size() < static_cast<size_t>(inputs.ntv) ||
-      _dataAccess.GetPytv().size() < static_cast<size_t>(inputs.ntv) ||
-      _dataAccess.GetPztv().size() < static_cast<size_t>(inputs.ntv) ||
-      _dataAccess.GetXv().size() < static_cast<size_t>(inputs.nv) ||
-      _dataAccess.GetYv().size() < static_cast<size_t>(inputs.nv) ||
-      _dataAccess.GetZv().size() < static_cast<size_t>(inputs.nv))
+  if (inputs.nv < 0 || inputs.ntv < 0)
+    return chargedError(_logger, ErrorHandling::ErrorCodes::RANGE, "Negative charged event counts");
+  const auto &iv = _dataAccess.GetIv();
+  const auto &curvature = _dataAccess.GetCurv();
+  const auto &px = _dataAccess.GetPxtv();
+  const auto &py = _dataAccess.GetPytv();
+  const auto &pz = _dataAccess.GetPztv();
+  const auto &xv = _dataAccess.GetXv();
+  const auto &yv = _dataAccess.GetYv();
+  const auto &zv = _dataAccess.GetZv();
+  if (iv.size() < static_cast<size_t>(inputs.ntv) ||
+      curvature.size() < static_cast<size_t>(inputs.ntv) ||
+      px.size() < static_cast<size_t>(inputs.ntv) ||
+      py.size() < static_cast<size_t>(inputs.ntv) ||
+      pz.size() < static_cast<size_t>(inputs.ntv) ||
+      xv.size() < static_cast<size_t>(inputs.nv) ||
+      yv.size() < static_cast<size_t>(inputs.nv) ||
+      zv.size() < static_cast<size_t>(inputs.nv))
     return chargedError(_logger, ErrorHandling::ErrorCodes::RANGE, "Incomplete charged event arrays");
-  inputs.iv.assign(_dataAccess.GetIv().begin(), _dataAccess.GetIv().begin() + inputs.ntv);
-  inputs.curvature.assign(_dataAccess.GetCurv().begin(), _dataAccess.GetCurv().begin() + inputs.ntv);
-  inputs.px.assign(_dataAccess.GetPxtv().begin(), _dataAccess.GetPxtv().begin() + inputs.ntv);
-  inputs.py.assign(_dataAccess.GetPytv().begin(), _dataAccess.GetPytv().begin() + inputs.ntv);
-  inputs.pz.assign(_dataAccess.GetPztv().begin(), _dataAccess.GetPztv().begin() + inputs.ntv);
-  inputs.xv.assign(_dataAccess.GetXv().begin(), _dataAccess.GetXv().begin() + inputs.nv);
-  inputs.yv.assign(_dataAccess.GetYv().begin(), _dataAccess.GetYv().begin() + inputs.nv);
-  inputs.zv.assign(_dataAccess.GetZv().begin(), _dataAccess.GetZv().begin() + inputs.nv);
+  inputs.iv.assign(iv.begin(), iv.begin() + inputs.ntv);
+  inputs.curvature.assign(curvature.begin(), curvature.begin() + inputs.ntv);
+  inputs.px.assign(px.begin(), px.begin() + inputs.ntv);
+  inputs.py.assign(py.begin(), py.begin() + inputs.ntv);
+  inputs.pz.assign(pz.begin(), pz.begin() + inputs.ntv);
+  inputs.xv.assign(xv.begin(), xv.begin() + inputs.nv);
+  inputs.yv.assign(yv.begin(), yv.begin() + inputs.nv);
+  inputs.zv.assign(zv.begin(), zv.begin() + inputs.nv);
   inputs.ip = _baseKin.bhabha_vtx;
   return ValidateChargedInputs(inputs);
 }

@@ -95,6 +95,18 @@ BOOST_FIXTURE_TEST_CASE(six_gamma_distinguishes_missing_clusters_and_invalid_out
   BOOST_CHECK(invalid.error == ErrorHandling::ErrorCodes::INVALID_PHOTON_NUMBER);
 }
 
+BOOST_FIXTURE_TEST_CASE(six_gamma_rejects_incomplete_cluster_data, Fixture)
+{
+  kinematics.neutralCluList = {1, 2, 3, 4, 5, 6};
+  for (auto &component : kinematics.cluster)
+    component.assign(6, 1.);
+  kinematics.cluster[0].pop_back();
+
+  const auto result = segments.ReconstructSixGamma(neutral, kaon, photons);
+  BOOST_CHECK(result.status == StageStatus::ERROR);
+  BOOST_CHECK(result.error == ErrorHandling::ErrorCodes::RANGE);
+}
+
 namespace
 {
 ChargedInputs chargedInputs()

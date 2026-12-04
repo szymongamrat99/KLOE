@@ -148,6 +148,9 @@ void StatisticalCutter::LoadCuts(const json& j) {
         case KLOE::SelectionCode::THREE_PI0_CONTROL_SAMPLE_TAG:
             cutListKey = "THREE_PI0_CONTROL_SAMPLE_TAG";
             break;
+        case KLOE::SelectionCode::THREE_PI0_SIGNAL_SAMPLE_TAG_WITH_SIGNAL_SELECTION:
+            cutListKey = "THREE_PI0_SIGNAL_SAMPLE_TAG_WITH_SIGNAL_SELECTION";
+            break;
         case KLOE::SelectionCode::SEMILEPTONIC_CONTROL_SAMPLE_TAG:
             cutListKey = "SEMILEPTONIC_CONTROL_SAMPLE_TAG";
             break;

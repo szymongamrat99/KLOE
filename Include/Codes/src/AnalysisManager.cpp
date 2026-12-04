@@ -18,6 +18,7 @@ HypothesisCode JsonToHypothesisCode(const std::string& str) {
     if (str == "OMEGAPI")  return HypothesisCode::OMEGAPI;
     if (str == "FOUR_PI")  return HypothesisCode::FOUR_PI;
     if (str == "THREE_PI0") return HypothesisCode::THREE_PI0;
+    if (str == "TAG_3PI0") return HypothesisCode::TAG_3PI0;
     if (str == "SEMILEPTONIC") return HypothesisCode::SEMILEPTONIC;
     
     std::cerr << "Unknown hypothesis." << std::endl;
@@ -30,6 +31,7 @@ std::string HypothesisCodeToString(HypothesisCode code) {
         case HypothesisCode::OMEGAPI: return "OMEGAPI";
         case HypothesisCode::FOUR_PI: return "FOUR_PI";
         case HypothesisCode::THREE_PI0: return "THREE_PI0";
+        case HypothesisCode::TAG_3PI0: return "TAG_3PI0";
         case HypothesisCode::SEMILEPTONIC: return "SEMILEPTONIC";
         default: return "UNKNOWN";
     }
@@ -41,6 +43,7 @@ SelectionCode JsonToSelectionCode(const std::string& str) {
     if (str == "NONE") return SelectionCode::NONE;
     if (str == "FINAL_SIGNAL")   return SelectionCode::FINAL_SIGNAL;
     if (str == "THREE_PI0_CONTROL_SAMPLE_TAG") return SelectionCode::THREE_PI0_CONTROL_SAMPLE_TAG;
+    if (str == "THREE_PI0_SIGNAL_SAMPLE_TAG_WITH_SIGNAL_SELECTION") return SelectionCode::THREE_PI0_SIGNAL_SAMPLE_TAG_WITH_SIGNAL_SELECTION;
     if (str == "SEMILEPTONIC_CONTROL_SAMPLE_TAG") return SelectionCode::SEMILEPTONIC_CONTROL_SAMPLE_TAG;
     if (str == "DOUBLE_PINE_CONTROL_SAMPLE_TAG") return SelectionCode::DOUBLE_PINE_CONTROL_SAMPLE_TAG;
     if (str == "DOUBLE_PINE_CONTROL_SAMPLE_SIGNAL_FINAL_AFTER_TAG") return SelectionCode::DOUBLE_PINE_CONTROL_SAMPLE_SIGNAL_FINAL_AFTER_TAG;
@@ -59,6 +62,7 @@ std::string SelectionCodeToString(SelectionCode code) {
         case SelectionCode::NONE: return "NONE";
         case SelectionCode::FINAL_SIGNAL: return "FINAL_SIGNAL";
         case SelectionCode::THREE_PI0_CONTROL_SAMPLE_TAG: return "THREE_PI0_CONTROL_SAMPLE_TAG";
+        case SelectionCode::THREE_PI0_SIGNAL_SAMPLE_TAG_WITH_SIGNAL_SELECTION: return "THREE_PI0_SIGNAL_SAMPLE_TAG_WITH_SIGNAL_SELECTION";
         case SelectionCode::SEMILEPTONIC_CONTROL_SAMPLE_TAG: return "SEMILEPTONIC_CONTROL_SAMPLE_TAG";
         case SelectionCode::DOUBLE_PINE_CONTROL_SAMPLE_TAG: return "DOUBLE_PINE_CONTROL_SAMPLE_TAG";
         case SelectionCode::DOUBLE_PINE_CONTROL_SAMPLE_SIGNAL_FINAL_AFTER_TAG: return "DOUBLE_PINE_CONTROL_SAMPLE_SIGNAL_FINAL_AFTER_TAG";

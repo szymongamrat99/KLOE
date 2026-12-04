@@ -23,6 +23,7 @@ target_include_directories(InitialAnalysis PUBLIC
 target_link_libraries(InitialAnalysis PRIVATE
     ${ROOT_LIBRARIES}
     LibRec # Jeśli AnalysisALib zależy od SubanalysisLib
+    NeutRec
 )
 
 # Możesz tu także zdefiniować lokalny program wykonawczy, np. do testów.

@@ -2,6 +2,7 @@
 #include <TMath.h>
 
 #include "../inc/initialanalysis.hpp"
+#include <AnalysisManager.h>
 
 using namespace std;
 
@@ -57,7 +58,13 @@ int InitAnalysis_main(TChain &chain, Controls::FileType &fileTypeOpt, KLOE::pm00
       logger.getLog(infoCode, "Full initial analysis");
 
       Obj.startTimer();
-      InitialAnalysis_full(chain, fileTypeOpt, logger, Obj, singleFile, jobNumber);
+      if (KLOE::AnalysisConfig::getInstance().activeHypothesis == KLOE::HypothesisCode::TAG_3PI0)
+      {
+        if (InitialAnalysis_ks_pm_tag_3pi0(chain, fileTypeOpt, logger, Obj, singleFile, jobNumber) != 0)
+          return 1;
+      }
+      else
+        InitialAnalysis_full(chain, fileTypeOpt, logger, Obj, singleFile, jobNumber);
       
       infoCode = ErrorHandling::InfoCodes::FUNC_EXEC_TIME;
       logger.getLog(infoCode, Obj.endTimer());

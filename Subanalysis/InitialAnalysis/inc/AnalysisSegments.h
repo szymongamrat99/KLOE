@@ -11,10 +11,10 @@
 
 enum class StageStatus
 {
-  NOT_RUN, // Disabled or blocked by a prerequisite.
-  PASSED,
-  FAILED,  // A preselection requirement was not met.
-  ERROR    // The attempted reconstruction or input was invalid.
+  NOT_RUN = 0, // Disabled or blocked by a prerequisite.
+  PASSED = 1,
+  FAILED = 2,  // A preselection requirement was not met.
+  ERROR = 3    // The attempted reconstruction or input was invalid.
 };
 
 struct StageResult

@@ -64,6 +64,55 @@ export ANALYSIS_CONFIG_FILE=/path/to/analysis_config.json
 
 This rebuilds the project (Release) and runs `./bin/KLSPM00 <file_list.txt>` from the `build/` directory. `<file_list.txt>` lists the input ROOT files for the `TChain`.
 
+### Initial analysis: 3pi0 tag
+
+For the full initial-analysis flow with a neutral 3pi0 tag, select
+`TAG_3PI0` and `THREE_PI0_CONTROL_SAMPLE_TAG`, as in
+[analysis_config_MC_3pi0.json](Subanalysis/Properties/analysis_config_MC_3pi0.json).
+Set `cutLimits` in the active `KLOE_PROPERTIES_PATH/paths-extensions.json` to
+[cut-limits-ks-pm-kl-3pi0-tag.json](Subanalysis/Properties/cut-limits-ks-pm-kl-3pi0-tag.json);
+the generic cut file does not contain the required tag cuts. Use a copy of the
+properties directory if other analyses need the generic configuration.
+`THREE_PI0_SIGNAL_SAMPLE_TAG_WITH_SIGNAL_SELECTION` additionally requires a
+reconstructed KS candidate and its charged-mass cut. Its neutral cut limits
+are not identical to those of the control-tag set.
+
+The flow requires six neutral clusters with energy >= 20 MeV, a successful
+independent six-gamma reconstruction, and the configured neutral tag cuts.
+The existing reconstruction also applies its own cluster and total-energy
+conditions. The neutral tag does not require KS or MC truth. KS reconstruction
+and its boost, IP and Qmiss are optional in the control-tag set. The optional
+four-gamma fit and six-gamma reconstruction using its photons run after
+selection and cannot reject the tag. `signalOnly`, if enabled, is a separate
+MC filter. Momentum smearing is not supported in this flow; other enabled fits
+that are not connected emit a warning. The charged IP uses the line-plane
+intersection implemented by `ChargedIP`, whose sign differs from the legacy
+`IPBoostCorr` implementation.
+
+Segments return `StageResult`; the analysis decides whether failure rejects an
+event. For example, inside an event loop with populated cluster and Bhabha
+inputs:
+
+```cpp
+const auto preselection = segments.NeutralPartPreselectionChecks(6, 20.);
+if (preselection.status != StageStatus::PASSED) continue;
+const auto six = segments.ReconstructSixGamma(neutral, kaon, photons);
+if (six.status != StageStatus::PASSED) continue;
+// Evaluate the tag cuts; optionally build the charged side.
+```
+
+For a future signal flow one can instead require
+`NeutralPartPreselectionChecks(4, 20.)` and then call `ReconstructFourGamma`;
+the signal flow in `initanalysis_full.cpp` has not been changed. Run a dependent
+segment only when its inputs and prerequisites from the same event are valid.
+`NOT_RUN=0`, `PASSED=1`, `FAILED=2`, and `ERROR=3` distinguish skipped,
+successful, unmet and invalid/failed stages. Stage status/error branches and
+`generatedErrorCode` are saved **only for selected events**, not in a separate
+tree of all rejected events. Consult status before using optional output values.
+The printed flow counters are unweighted; the cutter's statistics cover events
+with successful six-gamma reconstruction and, for the combined selection, a KS
+candidate. They are not a full preselection cutflow.
+
 ### Interactive mode
 
 When run without `initialAnalysisExec` forced in the config, `KLSPM00` prompts for:
