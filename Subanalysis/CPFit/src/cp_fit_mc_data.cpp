@@ -19,6 +19,7 @@
 #include <boost/progress.hpp>
 
 #include "../inc/cpfit.hpp"
+#include "../inc/ClusterBranchReader.h"
 
 int cp_fit_mc_data(TChain &chain, TString mode, bool check_corr, Controls::DataType &data_type, ErrorHandling::ErrorLogs &logger, KLOE::pm00 &Obj, ConfigWatcher &cfgWatcher)
 {
@@ -71,11 +72,7 @@ int cp_fit_mc_data(TChain &chain, TString mode, bool check_corr, Controls::DataT
   chain.SetBranchAddress("trk1", PichFourMom[0]);
   chain.SetBranchAddress("trk2", PichFourMom[1]);
 
-  chain.SetBranchAddress("Xcl", baseKin.cluster[0]);
-  chain.SetBranchAddress("Ycl", baseKin.cluster[1]);
-  chain.SetBranchAddress("Zcl", baseKin.cluster[2]);
-  chain.SetBranchAddress("Tcl", baseKin.cluster[3]);
-  chain.SetBranchAddress("Enecl", baseKin.cluster[4]);
+  ClusterBranchReader clusterReader(chain, "Tcl");
 
   chain.SetBranchAddress("ip", baseKin.ip);
 
@@ -84,6 +81,7 @@ int cp_fit_mc_data(TChain &chain, TString mode, bool check_corr, Controls::DataT
   chain.SetBranchAddress("Bpz", &baseKin.phi_mom[2]);
   chain.SetBranchAddress("Broots", &baseKin.phi_mom[3]);
 
+  baseKin.bhabha_vtx.resize(3);
   chain.SetBranchAddress("Bx", &baseKin.bhabha_vtx[0]);
   chain.SetBranchAddress("By", &baseKin.bhabha_vtx[1]);
   chain.SetBranchAddress("Bz", &baseKin.bhabha_vtx[2]);
@@ -430,7 +428,18 @@ int cp_fit_mc_data(TChain &chain, TString mode, bool check_corr, Controls::DataT
 
     for (UInt_t i = 0; i < nentries; i++)
     {
-      chain.GetEntry(i);
+      if (chain.GetEntry(i) <= 0)
+      {
+        auto error = ErrorHandling::ErrorCodes::ENTRY_READ_FAIL;
+        logger.getErrLog(error, "Failed to read CPFit entry " + std::to_string(i));
+        return static_cast<int>(error);
+      }
+      auto clusterError = clusterReader.Read(i, baseKin.cluster);
+      if (clusterError != ErrorHandling::ErrorCodes::NO_ERROR)
+      {
+        logger.getErrLog(clusterError, "Failed to read CPFit clusters at entry " + std::to_string(i));
+        return static_cast<int>(clusterError);
+      }
 
       Double_t KchrecSmeared[4], KchboostSmeared[4], energyPion[2];
 

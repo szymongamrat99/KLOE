@@ -17,6 +17,7 @@
 #include <TLegend.h>
 
 #include "../inc/cpfit.hpp"
+#include "../inc/ClusterBranchReader.h"
 
 int cut_search(TChain &chain, TString mode, bool check_corr, Controls::DataType &data_type, ErrorHandling::ErrorLogs &logger, KLOE::pm00 &Obj)
 {
@@ -68,11 +69,7 @@ int cut_search(TChain &chain, TString mode, bool check_corr, Controls::DataType 
 	chain.SetBranchAddress("trk1", PichFourMom[0]);
 	chain.SetBranchAddress("trk2", PichFourMom[1]);
 
-	chain.SetBranchAddress("Xcl", baseKin.cluster[0]);
-	chain.SetBranchAddress("Ycl", baseKin.cluster[1]);
-	chain.SetBranchAddress("Zcl", baseKin.cluster[2]);
-	chain.SetBranchAddress("TclOld", baseKin.cluster[3]);
-	chain.SetBranchAddress("Enecl", baseKin.cluster[4]);
+	ClusterBranchReader clusterReader(chain, "TclOld");
 
 	chain.SetBranchAddress("ip", baseKin.ip);
 
@@ -81,6 +78,7 @@ int cut_search(TChain &chain, TString mode, bool check_corr, Controls::DataType 
 	chain.SetBranchAddress("Bpz", &baseKin.phi_mom[2]);
 	chain.SetBranchAddress("Broots", &baseKin.phi_mom[3]);
 
+	baseKin.bhabha_vtx.resize(3);
 	chain.SetBranchAddress("Bx", &baseKin.bhabha_vtx[0]);
 	chain.SetBranchAddress("By", &baseKin.bhabha_vtx[1]);
 	chain.SetBranchAddress("Bz", &baseKin.bhabha_vtx[2]);
@@ -309,7 +307,18 @@ int cut_search(TChain &chain, TString mode, bool check_corr, Controls::DataType 
 
 	for (UInt_t i = 0; i < nentries; i++)
 	{
-		chain.GetEntry(i);
+		if (chain.GetEntry(i) <= 0)
+		{
+			auto error = ErrorHandling::ErrorCodes::ENTRY_READ_FAIL;
+			logger.getErrLog(error, "Failed to read cut-search entry " + std::to_string(i));
+			return static_cast<int>(error);
+		}
+		auto clusterError = clusterReader.Read(i, baseKin.cluster);
+		if (clusterError != ErrorHandling::ErrorCodes::NO_ERROR)
+		{
+			logger.getErrLog(clusterError, "Failed to read cut-search clusters at entry " + std::to_string(i));
+			return static_cast<int>(clusterError);
+		}
 
 		if (baseKin.doneTriKinFit == 1 && doneOmega == 1)
 		{

@@ -694,6 +694,15 @@
                 "numOfConstraints": 10,
                 "range": null
             },
+            "ThreePi0": {
+                "chiSqrStep": 0.01,
+                "fixedVars": 0,
+                "freeVars": 49,
+                "loopCount": 20,
+                "neutralVertexErrors": [0.523, 0.520, 1.334],
+                "numOfConstraints": 12,
+                "range": null
+            },
             "Trilateration": {
                 "bunchMax": 0,
                 "bunchMin": 0,

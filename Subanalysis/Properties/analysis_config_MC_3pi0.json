@@ -24,6 +24,7 @@
         "momentumSmearing": false,
         "trilaterationKinFit": true,
         "signalKinFit": true,
+        "threePi0KinFit": true,
         "omegaKinFit": true,
         "chargedKinFit": true,
         "neutralKinFit": true,

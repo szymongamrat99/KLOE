@@ -58,7 +58,7 @@ Debug builds enable `-Wall -Wextra -Wpedantic -fsanitize=address,undefined` (see
 ### Single job
 
 ```bash
-export ANALYSIS_CONFIG_FILE=/path/to/analysis_config.json
+export ANALYSIS_CONFIG_FILE=analysis_config.json
 ./execute_analysis.sh <num_proc> <file_list.txt>
 ```
 
@@ -69,10 +69,17 @@ This rebuilds the project (Release) and runs `./bin/KLSPM00 <file_list.txt>` fro
 For the full initial-analysis flow with a neutral 3pi0 tag, select
 `TAG_3PI0` and `THREE_PI0_CONTROL_SAMPLE_TAG`, as in
 [analysis_config_MC_3pi0.json](Subanalysis/Properties/analysis_config_MC_3pi0.json).
+For this example, set `ANALYSIS_CONFIG_FILE=analysis_config_MC_3pi0.json`;
+the filename is resolved under `KLOE_PROPERTIES_PATH`.
+With `flags.initialAnalysisExec.flag` set to `true`, choose **2** in the
+initial-analysis menu to run the 3pi0-tag flow. Option **1** always runs
+`initanalysis_full`, and **3** exits. The 3pi0 option requires `TAG_3PI0`
+as the active hypothesis; it does not change the configuration automatically.
+The job-list route opens the same menu.
 Set `cutLimits` in the active `KLOE_PROPERTIES_PATH/paths-extensions.json` to
-[cut-limits-ks-pm-kl-3pi0-tag.json](Subanalysis/Properties/cut-limits-ks-pm-kl-3pi0-tag.json);
-the generic cut file does not contain the required tag cuts. Use a copy of the
-properties directory if other analyses need the generic configuration.
+a JSON file containing the required tag cuts, such as the active
+`Subanalysis/Properties/cut-limits.json` if it contains both tag cut sets.
+Use a copy of the properties directory if other analyses need different cuts.
 `THREE_PI0_SIGNAL_SAMPLE_TAG_WITH_SIGNAL_SELECTION` additionally requires a
 reconstructed KS candidate and its charged-mass cut. Its neutral cut limits
 are not identical to those of the control-tag set.
@@ -83,11 +90,44 @@ The existing reconstruction also applies its own cluster and total-energy
 conditions. The neutral tag does not require KS or MC truth. KS reconstruction
 and its boost, IP and Qmiss are optional in the control-tag set. The optional
 four-gamma fit and six-gamma reconstruction using its photons run after
-selection and cannot reject the tag. `signalOnly`, if enabled, is a separate
-MC filter. Momentum smearing is not supported in this flow; other enabled fits
-that are not connected emit a warning. The charged IP uses the line-plane
+selection and cannot reject the tag. Photon pairing, triangle reconstruction,
+the signal fit and the 3pi0 fit also run after selection and are optional.
+`signalOnly`, if enabled, is a separate MC filter. Momentum smearing is not
+supported in this flow; the omega, PM and neutral kinematic fits are not
+connected and emit a warning if enabled. Omega *pairing* is separate from the
+omega fit. The charged IP uses the line-plane
 intersection implemented by `ChargedIP`, whose sign differs from the legacy
 `IPBoostCorr` implementation.
+
+The `photonPairing` module enables pairing of the independent 6-gamma result,
+the six-gamma result with four selected photons, the 4-gamma trilateration fit,
+both triangle results, and the signal and 3pi0 fits, when their prerequisites
+are available. Omega pairing uses the KS tracks with reconstructed photons and
+the fitted tracks with signal-fit photons. `triangleReconstruction` enables
+both triangle variants; `signalKinFit` also attempts the selected-cluster
+triangle as its prerequisite. That triangle needs `trilaterationKinFit` and a
+valid charged boost and IP.
+
+The optional `threePi0KinFit` module is enabled in the example 3pi0-tag
+configuration; it remains disabled by default in configurations that omit the
+flag. The active `properties.json` must explicitly contain positive
+`variables.KinFit.ThreePi0.neutralVertexErrors` in cm. The supplied template
+uses `[0.523, 0.520, 1.334]`, the same neutral-vertex resolutions as the
+4-gamma signal fit. This is an assumption for 6-gamma, not a measured 6-gamma
+resolution, and must be physically validated. The analysis refuses to start if
+the values are missing or invalid. Track and charged-vertex errors follow the
+existing legacy convention. The 3pi0 fitter constrains the kaon masses and
+photon paths, not the three individual pi0 masses.
+
+The selected-event tree stores `triangleSelected*`, `triangleAll*`,
+`signalFit*`, `threePi0Fit*` and `pair*` branches. Each stage has `Status` and
+`Error` branches. Fit pull status is independent; invalid pulls are not saved.
+Pairing indices are zero-based within the corresponding photon array, and
+successive pairs form the pion candidates. Pion and omega output vectors
+contain four-momentum, momentum magnitude and mass; their vertex slots are
+not reconstructed. Older generic branches such as `pi01`, `omega` and
+`KnerecTriangle` are not aliases for these new branches. The 6-gamma
+four-selected result and its cluster indices are also saved.
 
 Segments return `StageResult`; the analysis decides whether failure rejects an
 event. For example, inside an event loop with populated cluster and Bhabha
@@ -112,10 +152,12 @@ tree of all rejected events. Consult status before using optional output values.
 The printed flow counters are unweighted; the cutter's statistics cover events
 with successful six-gamma reconstruction and, for the combined selection, a KS
 candidate. They are not a full preselection cutflow.
+For a branch-by-branch status and error glossary, examples and the limitations
+of the rejected-event accounting, see [ANALYSIS_STATUS_GLOSSARY.md](ANALYSIS_STATUS_GLOSSARY.md).
 
 #### Mixed charged/neutral segments
 
-The following segments are available independently of the 3pi0 flow:
+The following segments can also be used independently of the 3pi0 flow:
 
 - `ReconstructTriangle` uses the four clusters selected by a successful
   four-gamma fit plus a charged boost and IP.
