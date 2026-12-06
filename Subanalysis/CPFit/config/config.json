@@ -1,7 +1,7 @@
 {
   "deltaT": {
     "rangeX": [-220.0, 220.0],
-    "xRangeDisplay": [-220.0, 220.0],
+    "xRangeDisplay": [-200.0, 200.0],
     "resolution": 1.5
   },
   "regenerationSplit": [-30.0, 0.0, 30.0],
@@ -151,7 +151,7 @@
       "limitLower": 100.0,
       "limitUpper": 100.0,
       "step": 1e-4,
-      "fixed": false
+      "fixed": true
     },
     "Im": {
       "enabled": true,
@@ -190,7 +190,7 @@
     },
     "A_omega": {
       "enabled": true,
-      "initialValue": 1.0,
+      "initialValue": 0.90,
       "limitLower": 1.0,
       "limitUpper": 2.5,
       "step": 0.01,

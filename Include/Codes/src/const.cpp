@@ -224,7 +224,7 @@ namespace KLOE
       {"Omega", "#omega#pi^{0}#rightarrow#pi^{+}#pi^{-}#pi^{0}#pi^{0}"},
       {"3pi0", "K_{S}K_{L}#rightarrow#pi^{+}#pi^{-}3#pi^{0}"},
       {"Semileptonic", "K_{S}K_{L}#rightarrow#pi^{#pm}l^{#mp}#nu#pi^{0}#pi^{0}"},
-      {"Other", "Other bcg"},
+      {"Other", "Other bkg"},
       {"pi+pi-pi+pi-", "K_{S}K_{L}#rightarrow#pi^{+}#pi^{-}#pi^{+}#pi^{-}"},
       {"MC sum", "MC sum"}};
 

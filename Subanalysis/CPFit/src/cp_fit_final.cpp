@@ -242,7 +242,7 @@ static int cp_fit_execute(TChain &chain, TString mode, bool check_corr, KLOE::pm
   const auto resolveCPFitPath = [](const std::string &configuredPath)
   {
     const boost::filesystem::path path(configuredPath);
-    return (path.is_absolute() ? path : boost::filesystem::path((std::string)Paths::cpfit_dir) / path).string();
+    return (path.is_absolute() ? path : boost::filesystem::path(Paths::cpfit_dir.Data()) / path).string();
   };
   for (const auto &component : cfg.eventWeights.signalComponents)
   {
@@ -307,8 +307,8 @@ static int cp_fit_execute(TChain &chain, TString mode, bool check_corr, KLOE::pm
   {
     const boost::filesystem::path configuredPath(cfg.regenShapeCorrection.weightFunctionsFile);
     std::string weightsFilePath = (configuredPath.is_absolute()
-        ? configuredPath : boost::filesystem::path((std::string)Paths::regen_analysis_dir +
-                                                    (std::string)Paths::result_dir) / configuredPath).string();
+        ? configuredPath : boost::filesystem::path((Paths::regen_analysis_dir +
+                                                    Paths::result_dir).Data()) / configuredPath).string();
     regen_weights = std::make_unique<RegenerationFractionFit>(weightsFilePath);
   }
 
@@ -1338,7 +1338,7 @@ static int cp_fit_execute(TChain &chain, TString mode, bool check_corr, KLOE::pm
   rp->GetLowerRefGraph()->SetMaximum(5);
   rp->GetLowerRefGraph()->SetLineWidth(3);
 
-  rp->SetLowBottomMargin(0.0);
+  rp->SetLowBottomMargin(0.02);
   rp->SetLeftMargin(0.15);
 
   rp->GetLowerRefYaxis()->SetLabelSize(0.02);
@@ -1346,7 +1346,7 @@ static int cp_fit_execute(TChain &chain, TString mode, bool check_corr, KLOE::pm
 
   Double_t max_height = event.getFracHistogram("Data")->GetMaximum();
 
-  rp->GetUpperRefYaxis()->SetRangeUser(0.0, 2 * max_height);
+  rp->GetUpperRefYaxis()->SetRangeUser(0.0, 1.2 * max_height);
   rp->GetUpperRefYaxis()->SetTitle(Form("Counts / %.2f #tau_{S}", res_deltaT));
 
   rp->GetLowerRefYaxis()->SetTitleSize(0.03);
@@ -1366,13 +1366,22 @@ static int cp_fit_execute(TChain &chain, TString mode, bool check_corr, KLOE::pm
     event.getFracHistogram(name.second)->Draw("HIST SAME");
   }
 
-  TLegend *legend_chann = new TLegend(0.58, 0.48, 0.88, 0.88);
+  TLegend *legend_chann = new TLegend(0.17, 0.68, 0.88, 0.88);
+  legend_chann->SetNColumns(2);
+  legend_chann->SetColumnSeparation(0.04);
+  legend_chann->SetMargin(0.14);
+  legend_chann->SetEntrySeparation(0.015);
+  legend_chann->SetBorderSize(0);
+  legend_chann->SetFillStyle(0);
+  legend_chann->SetTextFont(42);
+  legend_chann->SetTextSize(0.033);
   legend_chann->SetFillColor(kWhite);
   legend_chann->AddEntry(event.getFracHistogram("Data"), KLOE::channTitle.at("Data"), "pe");
+  legend_chann->AddEntry(event.getFracHistogram("MC sum"), KLOE::channTitle.at("MC sum"), "l");
 
   for (auto const &name : KLOE::channName)
   {
-    if (name.second == "Data" || name.second == "pi+pi-pi+pi-")
+    if (name.second == "Data" || name.second == "pi+pi-pi+pi-" || name.second == "MC sum")
       continue;
 
     legend_chann->AddEntry(event.getFracHistogram(name.second), KLOE::channTitle.at(name.second), "l");
@@ -1492,7 +1501,7 @@ int cp_fit_final(TChain &chain, TString mode, bool check_corr, Controls::DataTyp
   const std::string outputPath = (resultsDir / (std::string("cpfit_result_") + stamp + ".json")).string();
   std::cout << "INFO: CP fit result and diagnostics will be written to " << outputPath << std::endl;
   return cp_fit_execute(chain, mode, check_corr, Obj,
-                        (std::string)Paths::cpfit_dir + "config/config.json", outputPath);
+                        (Paths::cpfit_dir + "config/config.json").Data(), outputPath);
 }
 
 int cp_fit_run(TChain &chain, const char *config_path, const char *output_path)
