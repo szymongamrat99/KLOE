@@ -43,6 +43,8 @@
     "saveIntermediateResults": false,
     "saveDebugInfo": false,
     "saveMCTruthAlways": true,
+    "saveBeforePreselection": true,
+    "saveBeforeCuts": true,
     "verboseLevel": 1
   },
   

@@ -8,6 +8,7 @@
 #include <vector>
 #include <map>
 #include <fstream>
+#include <tuple>
 #include <TFile.h>
 #include <TTree.h>
 #include <TSystem.h>
@@ -47,6 +48,15 @@ public:
             const std::map<std::string, std::vector<Double_t>> &floatArrays);
 
   void Close();
+  void PrepareEvent();
+
+  void FillSnapshot(const std::string &name,
+                    const std::map<std::string, Int_t> &intVars,
+                    const std::map<std::string, Double_t> &floatVars,
+                    const std::map<std::string, std::vector<Int_t>> &intArrays,
+                    const std::map<std::string, std::vector<Double_t>> &floatArrays);
+  void CountStage(const std::string &stage, bool isMC, Int_t mctruth,
+                  const std::map<std::string, Int_t> &flags, bool classified = true);
 
   // Funkcja do aktualizacji luminozności z bieżącego pliku wejściowego
   void AddInputFileLuminosity(const std::string &inputFileName, Double_t luminosityPerEvent);
@@ -99,6 +109,20 @@ private:
   std::map<std::string, Double_t> _floatVars;                // Zmienne Double_t
   std::map<std::string, std::vector<Int_t>> _intArrays;     // Tablice Int_t
   std::map<std::string, std::vector<Double_t>> _floatArrays; // Tablice Double_t
+
+  struct Snapshot
+  {
+    TTree *tree = nullptr;
+    std::string inputFile;
+    std::map<std::string, Int_t> intVars;
+    std::map<std::string, Double_t> floatVars;
+    std::map<std::string, std::vector<Int_t>> intArrays;
+    std::map<std::string, std::vector<Double_t>> floatArrays;
+  };
+  std::map<std::string, Snapshot> _snapshots;
+  std::map<std::tuple<std::string, std::string, std::string>, Long64_t> _stageCounts;
+  std::map<std::string, Long64_t> _sourceEntries;
+  bool _eventAlignedOutput = false;
 };
 
 #endif // !SPLITFILEWRITER_H

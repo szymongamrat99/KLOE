@@ -168,6 +168,8 @@ bool AnalysisConfig::LoadFromFile(const std::string& filename) {
             output.saveIntermediateResults = out.value("saveIntermediateResults", false);
             output.saveDebugInfo = out.value("saveDebugInfo", false);
             output.saveMCTruthAlways = out.value("saveMCTruthAlways", true);
+            output.saveBeforePreselection = out.value("saveBeforePreselection", true);
+            output.saveBeforeCuts = out.value("saveBeforeCuts", true);
             output.verboseLevel = out.value("verboseLevel", 1);
         }
         
@@ -295,6 +297,8 @@ void AnalysisConfig::PrintToScreen() const {
     std::cout << "Output:" << std::endl;
     std::cout << "   Save Pulls:          " << (output.savePulls ? "true" : "false") << std::endl;
     std::cout << "   Save MC Truth:       " << (output.saveMCTruthAlways ? "true" : "false") << std::endl;
+    std::cout << "   Save Before Preselection: " << (output.saveBeforePreselection ? "true" : "false") << std::endl;
+    std::cout << "   Save Before Cuts:         " << (output.saveBeforeCuts ? "true" : "false") << std::endl;
     std::cout << "   Verbose Level:       " << output.verboseLevel << std::endl;
     
     std::cout << "\n══════════════════════════════════════════════\n" << std::endl;
@@ -343,6 +347,8 @@ void AnalysisConfig::Print() const {
     currentConfiguration += "Output:\n";
     currentConfiguration += "   Save Pulls:          " + std::string(output.savePulls ? "true" : "false") + "\n";
     currentConfiguration += "   Save MC Truth:       " + std::string(output.saveMCTruthAlways ? "true" : "false") + "\n";
+    currentConfiguration += "   Save Before Preselection: " + std::string(output.saveBeforePreselection ? "true" : "false") + "\n";
+    currentConfiguration += "   Save Before Cuts:         " + std::string(output.saveBeforeCuts ? "true" : "false") + "\n";
     currentConfiguration += "   Verbose Level:       " + std::to_string(output.verboseLevel) + "\n";
 
     currentConfiguration += "\n══════════════════════════════════════════════\n\n";

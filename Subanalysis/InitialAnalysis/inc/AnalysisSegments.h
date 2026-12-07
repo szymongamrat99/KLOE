@@ -74,6 +74,17 @@ struct TriangleResult
   Double_t residualSum = 0.;
 };
 
+struct TriangleSixResult
+{
+  StageResult stage;
+  std::vector<Int_t> indices;
+  std::vector<Double_t> kaon = std::vector<Double_t>(10, 0.);
+  std::vector<Double_t> photons[6];
+  std::vector<Double_t> residuals;
+  Double_t residualSum = 0.;
+  Double_t vertexSpread = 0.;
+};
+
 struct CombinedFitUncertainties
 {
   std::vector<Double_t> tracks[2], chargedVertex, neutralVertex, bhabhaVertex;
@@ -146,10 +157,13 @@ public:
   TriangleResult ReconstructTriangleAllClusters(const StageResult &preselection,
                                                const StageResult &boost, const std::vector<Double_t> &boosted,
                                                const StageResult &ipStage, const std::vector<Double_t> &ip);
+  TriangleSixResult ReconstructTriangleSix(const StageResult &sixGamma,
+                                          const StageResult &boost, const std::vector<Double_t> &boosted,
+                                          const StageResult &ipStage, const std::vector<Double_t> &ip);
   SignalFitResult FitSignal(KLOE::SignalKinFit &fit, const ChargedCandidate &charged,
                             const TriangleResult &neutral, const CombinedFitUncertainties &uncertainties);
   ThreePi0FitResult FitThreePi0(KLOE::ThreePi0KinFit &fit, const ChargedCandidate &charged,
-                                const StageResult &sixGamma, const KLOE::kaonNeutral &neutral,
+                                const TriangleSixResult &neutral,
                                 const CombinedFitUncertainties &uncertainties);
   PhotonPairingResult PairPhotonsToPi0(const StageResult &photonsStage,
                                        const std::vector<std::vector<Double_t>> &photons);

@@ -1,5 +1,6 @@
 #include "AnalysisSegments.h"
 #include "../../Neutrec/inc/trilateration.hpp"
+#include <neu_triangle.h>
 
 #include <algorithm>
 #include <cmath>
@@ -681,6 +682,96 @@ TriangleResult AnalysisSegments::ReconstructTriangleAllClusters(const StageResul
   return result;
 }
 
+TriangleSixResult AnalysisSegments::ReconstructTriangleSix(const StageResult &sixGamma,
+                                                            const StageResult &boost, const std::vector<Double_t> &boosted,
+                                                            const StageResult &ipStage, const std::vector<Double_t> &ip)
+{
+  TriangleSixResult result;
+  result.stage = ValidateTriangleInputs(sixGamma, boost, boosted, ipStage, ip);
+  if (result.stage.status != StageStatus::PASSED)
+    return result;
+  if (_baseKin.g6takenSix.size() != 6)
+  {
+    result.stage = chargedError(_logger, ErrorHandling::ErrorCodes::RANGE, "Expected six selected clusters");
+    return result;
+  }
+  for (const auto clusterNumber : _baseKin.g6takenSix)
+  {
+    const auto selected = std::find(_baseKin.neutralCluList.begin(), _baseKin.neutralCluList.end(), clusterNumber);
+    if (selected == _baseKin.neutralCluList.end() ||
+        std::count(_baseKin.g6takenSix.begin(), _baseKin.g6takenSix.end(), clusterNumber) != 1)
+    {
+      result.stage = chargedError(_logger, ErrorHandling::ErrorCodes::RANGE, "Invalid full six-gamma cluster selection");
+      return result;
+    }
+    result.indices.push_back(static_cast<Int_t>(std::distance(_baseKin.neutralCluList.begin(), selected)));
+  }
+  Double_t clusters[6][5] = {};
+  for (size_t index = 0; index < result.indices.size(); ++index)
+  {
+    const Int_t position = result.indices[index];
+    if (position < 0 || static_cast<size_t>(position) >= _baseKin.neutralCluList.size() ||
+        std::count(result.indices.begin(), result.indices.end(), position) != 1)
+    {
+      result.stage = chargedError(_logger, ErrorHandling::ErrorCodes::RANGE, "Invalid six-gamma cluster index");
+      return result;
+    }
+    const Int_t cluster = _baseKin.neutralCluList[position];
+    for (size_t component = 0; component < 5; ++component)
+    {
+      if (cluster <= 0 || static_cast<size_t>(cluster) > _baseKin.cluster[component].size() ||
+          !std::isfinite(_baseKin.cluster[component][cluster - 1]))
+      {
+        result.stage = chargedError(_logger, ErrorHandling::ErrorCodes::RANGE, "Invalid six-gamma cluster");
+        return result;
+      }
+      clusters[index][component] = _baseKin.cluster[component][cluster - 1];
+    }
+    if (clusters[index][4] <= 0.)
+    {
+      result.stage = chargedError(_logger, ErrorHandling::ErrorCodes::RANGE, "Invalid six-gamma energy");
+      return result;
+    }
+  }
+  Double_t neutralMomentum[4], vertex[4] = {}, residuals[6] = {};
+  for (size_t component = 0; component < 4; ++component)
+    neutralMomentum[component] = _baseKin.bhabha_mom[component] - boosted[component];
+  auto interactionPoint = ip;
+  auto beam = _baseKin.bhabha_mom;
+  const Int_t error = neu_triangle(&result.residualSum, &result.vertexSpread, clusters,
+                                   interactionPoint.data(), beam.data(), neutralMomentum,
+                                   vertex, residuals, _logger, 6);
+  if (error != 0)
+  {
+    result.stage = chargedError(_logger, static_cast<ErrorHandling::ErrorCodes>(error), "Six-gamma triangle failed");
+    return result;
+  }
+  result.residuals.assign(residuals, residuals + 6);
+  for (size_t component = 0; component < 4; ++component)
+    result.kaon[6 + component] = vertex[component];
+  for (size_t index = 0; index < 6; ++index)
+  {
+    result.photons[index].resize(8);
+    neutral_mom(clusters[index][0], clusters[index][1], clusters[index][2], clusters[index][4],
+                vertex, result.photons[index].data());
+    for (size_t component = 0; component < 4; ++component)
+      result.kaon[component] += result.photons[index][component];
+  }
+  const Double_t momentum2 = result.kaon[0] * result.kaon[0] + result.kaon[1] * result.kaon[1] + result.kaon[2] * result.kaon[2];
+  const Double_t mass2 = result.kaon[3] * result.kaon[3] - momentum2;
+  if (mass2 < 0. || !std::isfinite(mass2) || !std::isfinite(result.residualSum) ||
+      !std::isfinite(result.vertexSpread) || !finitePrefix(result.residuals, 6))
+  {
+    result.stage = chargedError(_logger, ErrorHandling::ErrorCodes::NAN_VAL, "Invalid six-gamma triangle result");
+    return result;
+  }
+  result.kaon[4] = std::sqrt(momentum2);
+  result.kaon[5] = std::sqrt(mass2);
+  if (!finitePrefix(result.kaon, 10))
+    result.stage = chargedError(_logger, ErrorHandling::ErrorCodes::NAN_VAL, "Non-finite six-gamma vertex");
+  return result;
+}
+
 SignalFitResult AnalysisSegments::FitSignal(KLOE::SignalKinFit &fit, const ChargedCandidate &charged,
                                             const TriangleResult &neutral, const CombinedFitUncertainties &uncertainties)
 {
@@ -698,10 +789,17 @@ SignalFitResult AnalysisSegments::FitSignal(KLOE::SignalKinFit &fit, const Charg
 }
 
 ThreePi0FitResult AnalysisSegments::FitThreePi0(KLOE::ThreePi0KinFit &fit, const ChargedCandidate &charged,
-                                               const StageResult &sixGamma, const KLOE::kaonNeutral &neutral,
+                                               const TriangleSixResult &neutral,
                                                const CombinedFitUncertainties &uncertainties)
 {
-  return FitCombined<6>(fit, charged, sixGamma, neutral.total, _baseKin.g6takenSix,
+  std::vector<Int_t> clusterNumbers;
+  for (const auto index : neutral.indices)
+  {
+    if (index < 0 || static_cast<size_t>(index) >= _baseKin.neutralCluList.size())
+      return {};
+    clusterNumbers.push_back(_baseKin.neutralCluList[index]);
+  }
+  return FitCombined<6>(fit, charged, neutral.stage, neutral.kaon, clusterNumbers,
                         uncertainties, ErrorHandling::ErrorCodes::THREE_PI0_KIN_FIT);
 }
 
