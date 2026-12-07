@@ -83,6 +83,7 @@ int InitialAnalysis_ks_pm_tag_3pi0(TChain &chain, Controls::FileType &fileTypeOp
   Bool_t threePi0KinFit = analysisConfig.GetActiveHypothesisConfig().modules.threePi0KinFit;
   Bool_t triangleReconstruction = analysisConfig.GetActiveHypothesisConfig().modules.triangleReconstruction;
   Bool_t photonPairing = analysisConfig.GetActiveHypothesisConfig().modules.photonPairing;
+  Bool_t kaonProperTimes = analysisConfig.GetActiveHypothesisConfig().modules.kaonProperTimes;
 
   KLOE::SelectionCode selectionCode = analysisConfig.GetActiveHypothesisConfig().cuts.cutSet;
   if (smearing)
@@ -90,9 +91,6 @@ int InitialAnalysis_ks_pm_tag_3pi0(TChain &chain, Controls::FileType &fileTypeOp
     std::cerr << "ERROR: Momentum smearing is not implemented for the KS candidate in TAG_3PI0." << std::endl;
     return 1;
   }
-  if (omegaKinFit)
-    std::cerr << "WARNING: Omega fit is not run in the TAG_3PI0 flow." << std::endl;
-
   std::vector<Double_t> threePi0NeutralVertexErrors;
   if (threePi0KinFit)
   {
@@ -364,6 +362,7 @@ int InitialAnalysis_ks_pm_tag_3pi0(TChain &chain, Controls::FileType &fileTypeOp
     StageResult chargedInputsStage, chargedBoostStage, chargedIPStage, chargedQmissStage;
     ChargedInputs chargedInputs;
     ChargedCandidate chargedKS;
+    ChargedCandidate chargedClosest;
     TriangleResult triangle, triangleAll;
     TriangleSixResult triangleSix;
     TriangleResult pmTriangle;
@@ -478,6 +477,8 @@ int InitialAnalysis_ks_pm_tag_3pi0(TChain &chain, Controls::FileType &fileTypeOp
       analysisSegments.MCTruthClassification();
       MctruthCounter(baseKin.mctruth, mctruth_num);
       generatedError = analysisSegments.GeneratedVariablesFetch(kaonTimesMC, nPhotons);
+      if (!kaonProperTimes)
+        kaonTimesMC = KLOE::KaonProperTimes();
       KLOE::channEventCount[baseKin.mctruth]++;
     }
     else
@@ -579,6 +580,17 @@ int InitialAnalysis_ks_pm_tag_3pi0(TChain &chain, Controls::FileType &fileTypeOp
       baseKin.chargedVtxList = AuxiliaryMethods::CheckVtxWithTwoTracks(dataAccess.GetIv());
 
       chargedKS = analysisSegments.ReconstructKsPm(chargedInputs);
+      if (omegaKinFit)
+      {
+        chargedClosest = analysisSegments.ReconstructKClosest(chargedInputs);
+        if (chargedClosest.stage.status == StageStatus::PASSED)
+        {
+          baseKin.KchrecClosest = chargedClosest.kaon;
+          baseKin.trkClosest[0] = chargedClosest.tracks[0];
+          baseKin.trkClosest[1] = chargedClosest.tracks[1];
+          baseKin.vtakenClosest = chargedClosest.indices;
+        }
+      }
       if (chargedKS.stage.status == StageStatus::PASSED)
       {
         baseKin.KchrecKS = chargedKS.kaon;
@@ -715,7 +727,9 @@ int InitialAnalysis_ks_pm_tag_3pi0(TChain &chain, Controls::FileType &fileTypeOp
     if (omegaKinFit)
     {
       if (chargedKS.stage.status != StageStatus::PASSED || triangle.stage.status != StageStatus::PASSED ||
-          chargedKS.tracks[0].size() < 3 || chargedKS.tracks[1].size() < 3 ||
+          chargedClosest.stage.status != StageStatus::PASSED ||
+          chargedClosest.tracks[0].size() < 3 || chargedClosest.tracks[1].size() < 3 ||
+          chargedClosest.indices.empty() || chargedClosest.indices[0] < 0 ||
           chargedKS.kaon.size() < 9 || uncertainties.chargedVertex.size() != 3 ||
           triangle.indices.size() != 4)
       {
@@ -724,8 +738,8 @@ int InitialAnalysis_ks_pm_tag_3pi0(TChain &chain, Controls::FileType &fileTypeOp
       else
       {
         std::vector<Double_t> trackParameters[2] = {
-            {chargedKS.tracks[0][0], chargedKS.tracks[0][1], chargedKS.tracks[0][2]},
-            {chargedKS.tracks[1][0], chargedKS.tracks[1][1], chargedKS.tracks[1][2]}};
+          {chargedClosest.tracks[0][0], chargedClosest.tracks[0][1], chargedClosest.tracks[0][2]},
+          {chargedClosest.tracks[1][0], chargedClosest.tracks[1][1], chargedClosest.tracks[1][2]}};
         std::vector<Double_t> trackParametersErr[2] = {
             {1.5 * 1.5 / 2., 1.5 * 1.5 / 2., 1.8 * 1.8 / 2.},
             {1.5 * 1.5 / 2., 1.5 * 1.5 / 2., 1.8 * 1.8 / 2.}};
@@ -761,12 +775,33 @@ int InitialAnalysis_ks_pm_tag_3pi0(TChain &chain, Controls::FileType &fileTypeOp
         }
         else
         {
-          const std::vector<Double_t> omegaVertex = {
-              chargedKS.kaon[6], chargedKS.kaon[7], chargedKS.kaon[8]};
+          std::vector<Double_t> omegaVertexErrors;
+          const auto omegaVertexIndex = static_cast<std::size_t>(chargedClosest.indices[0]);
+          for (const auto component : {0, 3, 5})
+          {
+            if (omegaVertexIndex >= baseKin.vtxcov[component].size() ||
+                !std::isfinite(baseKin.vtxcov[component][omegaVertexIndex]) ||
+                baseKin.vtxcov[component][omegaVertexIndex] <= 0.)
+            {
+              omegaVertexErrors.clear();
+              break;
+            }
+            omegaVertexErrors.push_back(std::sqrt(baseKin.vtxcov[component][omegaVertexIndex]));
+          }
+          if (omegaVertexErrors.size() != 3)
+          {
+            omegaFitStage = {StageStatus::ERROR, ErrorHandling::ErrorCodes::RANGE};
+          }
+          else
+          {
+            const std::vector<Double_t> omegaVertex = {
+                chargedClosest.kaon[6], chargedClosest.kaon[7], chargedClosest.kaon[8]};
+            const std::vector<Double_t> chargedVertex = {
+                chargedKS.kaon[6], chargedKS.kaon[7], chargedKS.kaon[8]};
           omegaKinFitObj.SetParameters(trackParameters, trackParametersErr, clusters,
                                        baseKin.bhabha_mom, baseKin.bhabha_mom_err,
-                                       omegaVertex, uncertainties.chargedVertex,
-                                       baseKin.bhabha_vtx, uncertainties.bhabhaVertex);
+                                       chargedVertex, uncertainties.chargedVertex,
+                                       omegaVertex, omegaVertexErrors);
           auto fitError = omegaKinFitObj.Reconstruct();
           if (fitError == ErrorHandling::ErrorCodes::NO_ERROR && omegaKinFitObj.LastFitConverged())
           {
@@ -786,15 +821,23 @@ int InitialAnalysis_ks_pm_tag_3pi0(TChain &chain, Controls::FileType &fileTypeOp
             omegaFitStage = {StageStatus::ERROR, fitError};
             LOG_PHYSICS_ERROR(logger, fitError, mctruth, ErrorHandling::LogFiles::LogType::ERROR);
           }
+          }
         }
       }
       if (omegaFitStage.status == StageStatus::ERROR && omegaFitStage.error == ErrorHandling::ErrorCodes::RANGE)
         LOG_PHYSICS_ERROR(logger, omegaFitStage.error, mctruth, ErrorHandling::LogFiles::LogType::ERROR);
     }
     if (omegaFitStage.status == StageStatus::PASSED)
-      pairPhotons(omegaFitPairing, omegaFitStage,
-                  {baseKin.photonOmegaFit[0], baseKin.photonOmegaFit[1],
-                   baseKin.photonOmegaFit[2], baseKin.photonOmegaFit[3]}, true);
+    {
+      const std::vector<std::vector<Double_t>> omegaFitMomenta = {
+          baseKin.photonOmegaFit[0], baseKin.photonOmegaFit[1],
+          baseKin.photonOmegaFit[2], baseKin.photonOmegaFit[3]};
+      omegaFitPairing.pi0 = analysisSegments.PairPhotonsToPi0(omegaFitStage, omegaFitMomenta);
+      if (photonPairing)
+        omegaFitPairing.omega = analysisSegments.PairPhotonsToOmega(
+            omegaFitStage, omegaFitMomenta, chargedClosest.stage,
+            {chargedClosest.tracks[0], chargedClosest.tracks[1]});
+    }
 
     if (pmKinFit)
     {
@@ -931,6 +974,50 @@ int InitialAnalysis_ks_pm_tag_3pi0(TChain &chain, Controls::FileType &fileTypeOp
                 {threePi0FitResult.photons[0], threePi0FitResult.photons[1], threePi0FitResult.photons[2],
                  threePi0FitResult.photons[3], threePi0FitResult.photons[4], threePi0FitResult.photons[5]}, false);
 
+    if (kaonProperTimes)
+    {
+      const auto calculateProperTimes = [&](const std::vector<Double_t> &chargedKaon,
+                                            const std::vector<Double_t> &neutralKaon,
+                                            const std::vector<Double_t> &interactionPoint)
+      {
+        if (chargedKaon.size() < 9 || neutralKaon.size() < 9 || interactionPoint.size() < 3)
+          return KLOE::KaonProperTimes();
+        return Obj.CalculateKaonProperTimes(
+            {chargedKaon[0], chargedKaon[1], chargedKaon[2], chargedKaon[3]},
+            {chargedKaon[6], chargedKaon[7], chargedKaon[8]},
+            {neutralKaon[0], neutralKaon[1], neutralKaon[2], neutralKaon[3]},
+            {neutralKaon[6], neutralKaon[7], neutralKaon[8]}, interactionPoint);
+      };
+
+      if (chargedKS.stage.status == StageStatus::PASSED &&
+          chargedBoostStage.status == StageStatus::PASSED &&
+          chargedIPStage.status == StageStatus::PASSED &&
+          neutralStages.sixGamma.status == StageStatus::PASSED)
+      {
+        kaonTimesTriangleRecRec = calculateProperTimes(chargedKS.kaon, KnerecSix.total, baseKin.ipKS);
+        kaonTimesTriangleBoostRec = calculateProperTimes(baseKin.KchboostKS, KnerecSix.total, baseKin.ipKS);
+
+        std::vector<Double_t> neutralLorentz = KnerecSix.total;
+        for (size_t component = 0; component < 4; ++component)
+          neutralLorentz[component] = baseKin.bhabha_mom[component] - baseKin.KchboostKS[component];
+        kaonTimesTriangleRecLor = calculateProperTimes(chargedKS.kaon, neutralLorentz, baseKin.ipKS);
+        kaonTimesTriangleBoostLor = calculateProperTimes(baseKin.KchboostKS, neutralLorentz, baseKin.ipKS);
+      }
+
+      if (chargedKS.stage.status == StageStatus::PASSED &&
+          chargedBoostStage.status == StageStatus::PASSED &&
+          neutralStages.fourGammaFit.status == StageStatus::PASSED)
+      {
+        kaonTimesRecTriKinFit = calculateProperTimes(chargedKS.kaon, baseKin.KnetriKinFit, baseKin.ipTriKinFit);
+        kaonTimesBoostTriKinFit = calculateProperTimes(baseKin.KchboostKS, baseKin.KnetriKinFit, baseKin.ipTriKinFit);
+      }
+
+      if (signalFitResult.stage.status == StageStatus::PASSED)
+        kaonTimesSignalKinFit = calculateProperTimes(signalFitResult.chargedKaonBoost,
+                                                     signalFitResult.neutralKaon,
+                                                     signalFitResult.ip);
+    }
+
     if ((cutter.PassAllCuts() && noError) || passed)
     {
 
@@ -1052,6 +1139,8 @@ int InitialAnalysis_ks_pm_tag_3pi0(TChain &chain, Controls::FileType &fileTypeOp
           {"chargedInputsError", static_cast<Int_t>(chargedInputsStage.error)},
           {"chargedKSStatus", static_cast<Int_t>(chargedKS.stage.status)},
           {"chargedKSError", static_cast<Int_t>(chargedKS.stage.error)},
+          {"chargedClosestStatus", static_cast<Int_t>(chargedClosest.stage.status)},
+          {"chargedClosestError", static_cast<Int_t>(chargedClosest.stage.error)},
           {"chargedBoostKSStatus", static_cast<Int_t>(chargedBoostStage.status)},
           {"chargedBoostKSError", static_cast<Int_t>(chargedBoostStage.error)},
           {"chargedIPKSStatus", static_cast<Int_t>(chargedIPStage.status)},

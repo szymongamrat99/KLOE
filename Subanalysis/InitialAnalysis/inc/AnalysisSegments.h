@@ -140,6 +140,7 @@ public:
   // Inputs and prerequisite results must belong to the same event.
   StageResult PrepareChargedInputs(ChargedInputs &inputs);
   ChargedCandidate ReconstructKsPm(ChargedInputs &inputs);
+  ChargedCandidate ReconstructKClosest(ChargedInputs &inputs);
   // Excludes the KS vertex; does not impose a KL distance cut.
   ChargedCandidate ReconstructKlPm(ChargedInputs &inputs, const ChargedCandidate &ks);
   ChargedCandidate ReconstructCharged(ChargedInputs &inputs, ChargedHypothesis hypothesis,

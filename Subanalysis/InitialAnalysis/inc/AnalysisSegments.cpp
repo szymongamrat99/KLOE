@@ -374,6 +374,23 @@ ChargedCandidate AnalysisSegments::ReconstructKsPm(ChargedInputs &inputs)
   return ReconstructKSL(inputs, 16, -1);
 }
 
+ChargedCandidate AnalysisSegments::ReconstructKClosest(ChargedInputs &inputs)
+{
+  ChargedCandidate result;
+  result.stage = ValidateChargedInputs(inputs);
+  if (result.stage.status != StageStatus::PASSED)
+    return result;
+
+  Int_t mode = 1;
+  KLOE::ChargedVtxRec<> rec(inputs.nv, inputs.ntv, inputs.iv.data(), inputs.ip.data(),
+                            inputs.curvature.data(), inputs.px.data(), inputs.py.data(), inputs.pz.data(),
+                            inputs.xv.data(), inputs.yv.data(), inputs.zv.data(), mode, _logger);
+  const auto error = rec.findKClosestRec(result.kaon, result.tracks[0], result.tracks[1],
+                                        result.indices, _logger);
+  result.stage = candidateResult(_logger, error, result);
+  return result;
+}
+
 ChargedCandidate AnalysisSegments::ReconstructKlPm(ChargedInputs &inputs, const ChargedCandidate &ks)
 {
   ChargedCandidate result;
