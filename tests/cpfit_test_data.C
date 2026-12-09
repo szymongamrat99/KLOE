@@ -50,6 +50,7 @@ void cpfit_test_data(const char *directory)
         const int count = channel == 0 ? 120 : (channel == 1 ? 80 : 8);
         for (int i = 0; i < count; ++i)
         {
+          mctruth = channel == 6 && i % 2 == 0 ? 9 : channel;
           minv4gam = 497.611 - 92.9524 + (i % 2 == 0 ? 0 : 200);
           tree.Fill();
         }

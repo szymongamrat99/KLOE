@@ -3,6 +3,32 @@
 
 #include <algorithm>
 #include <ChannelProperties.h>
+#include <cmath>
+#include <unordered_map>
+
+void RegenerationTruth::AddTo(std::map<std::string, Int_t> &ints,
+                              std::map<std::string, Double_t> &floats,
+                              std::map<std::string, std::vector<Double_t>> &arrays,
+                              bool saveTimes) const
+{
+  const bool validTimes = saveTimes && status == 1;
+  ints["regenerationTruthStatus"] = status;
+  ints["regenerationChargedOrigin"] = chargedOrigin;
+  ints["regenerationNeutralOrigin"] = neutralOrigin;
+  ints["regenerationTimeStatus"] = validTimes ? 1 : 0;
+  arrays["KLBeforeRegenerationMC"] = parentKL;
+  arrays["regenerationPhotonsMC"] = photons;
+  floats["KaonChTimeLABMCPhysical"] = validTimes ? chargedLab : 0.;
+  floats["KaonChTimeCMMCPhysical"] = validTimes ? chargedProper : 0.;
+  floats["KaonNeTimeLABMCPhysical"] = validTimes ? neutralLab : 0.;
+  floats["KaonNeTimeCMMCPhysical"] = validTimes ? neutralProper : 0.;
+  floats["DeltaTimeLABMCPhysical"] = validTimes ? chargedLab - neutralLab : 0.;
+  floats["DeltaTimeCMMCPhysical"] = validTimes ? chargedProper - neutralProper : 0.;
+  floats["RegenerationKLTimeLABMC"] = validTimes ? parentLab : 0.;
+  floats["RegenerationKLTimeCMMC"] = validTimes ? parentProper : 0.;
+  floats["RegenerationKSTimeLABMC"] = validTimes ? regeneratedLab : 0.;
+  floats["RegenerationKSTimeCMMC"] = validTimes ? regeneratedProper : 0.;
+}
 
 bool GeneratedVariables::IsPrimaryFromPhi(Int_t kineId) const
 {
@@ -57,7 +83,8 @@ void GeneratedVariables::classifyChannel(
     Int_t &other_flag,
     Int_t &isr_flag,
     Int_t &has_pm,
-    Int_t &has_00,
+    Int_t &has_ks_00,
+    Int_t &has_kl_00,
     Int_t &has_000,
     Int_t &has_semileptonic,
     Int_t &has_ks_pm,
@@ -69,7 +96,8 @@ void GeneratedVariables::classifyChannel(
   semileptonic_flag = 0;
   other_flag = 0;
   has_pm = 0;
-  has_00 = 0;
+  has_ks_00 = 0;
+  has_kl_00 = 0;
   has_000 = 0;
   has_semileptonic = 0;
   has_ks_pm = 0;
@@ -293,6 +321,13 @@ void GeneratedVariables::classifyChannel(
                         muonpluskl + muonplusks == 0 &&
                         ((piminusks == 1 && piplusks == 1 && pipluskl == 1 && piminuskl == 1 && pi0kl == 0 && pi0ks == 0)));
 
+    Bool_t pipi_pipipi0_cond = (base_ksl && Ksgamma == 0 && Klgamma == 0 &&
+                                positronkl + positronks == 0 && electronkl + electronks == 0 &&
+                                muonminuskl + muonminusks == 0 && muonpluskl + muonplusks == 0 &&
+                                neutrinokl + neutrinoks == 0 &&
+                                piplusks == 1 && piminusks == 1 && pipluskl == 1 && piminuskl == 1 &&
+                                ((pi0ks == 1 && pi0kl == 0) || (pi0ks == 0 && pi0kl == 1)));
+
     Bool_t regen_cond = (pi0phi == 0 && piplusphi == 0 && piminusphi == 0 && otherphi == 0 && otherks == 0 && otherkl == 0 && 
                          Ksregen == 1 && Ks == 1 && Kl == 1 && Ksgamma == 0 && Klgamma == 0 && 
                          positronkl + positronks == 0 && electronkl + electronks == 0 && muonminuskl + muonminusks == 0 &&
@@ -389,6 +424,8 @@ void GeneratedVariables::classifyChannel(
       mctruth_int = 5; // semi
     else if (pipi_cond)
       mctruth_int = 7; // pipi
+    else if (pipi_pipipi0_cond)
+      mctruth_int = 9; // (pi+ pi-) (pi+ pi- pi0)
     else
       mctruth_int = 6; // Other background
 
@@ -560,7 +597,8 @@ void GeneratedVariables::classifyChannel(
       channelFlags |= KLOE::ChannelFlags::kLHasPM;
 
     has_pm = (channelFlags & KLOE::ChannelFlags::kHasPM) != 0;
-    has_00 = (channelFlags & KLOE::ChannelFlags::kHas00) != 0;
+    has_ks_00 = primary_ks_00_decay;
+    has_kl_00 = primary_kl_00_decay;
     has_000 = (channelFlags & KLOE::ChannelFlags::kHas000) != 0;
     has_semileptonic = (channelFlags & KLOE::ChannelFlags::kHasSemiLeptonic) != 0;
     has_ks_pm = (channelFlags & KLOE::ChannelFlags::kSHasPM) != 0;
@@ -588,7 +626,8 @@ void GeneratedVariables::classifyChannel(
     mctruth_int = 0; // Data event
 
     has_pm = false;
-    has_00 = false;
+    has_ks_00 = false;
+    has_kl_00 = false;
     has_000 = false;
     has_semileptonic = false;
     has_ks_pm = false;
@@ -666,7 +705,10 @@ ErrorHandling::ErrorCodes GeneratedVariables::genVars(
     std::vector<Int_t> &good_clus_ind,
     std::vector<std::vector<Double_t>> cluster_rec,
     Int_t &muonAlertPlus,
-    Int_t &muonAlertMinus)
+    Int_t &muonAlertMinus,
+    const Int_t *kine,
+    const Int_t *kinmom,
+    RegenerationTruth &regeneration)
 {
   Double_t
       Ks[9] = {},
@@ -707,6 +749,7 @@ ErrorHandling::ErrorCodes GeneratedVariables::genVars(
   CurvMC.clear();
   PhivMC.clear();
   CotvMC.clear();
+  regeneration = RegenerationTruth{};
 
   ipmc.resize(3);
   Knemc.resize(9);
@@ -714,15 +757,27 @@ ErrorHandling::ErrorCodes GeneratedVariables::genVars(
 
   cluster.resize(3);
 
+  if (mctruth == 2)
+  {
+    muonAlertPlus = muonAlertMinus = 0;
+    const auto error = regenerationVariables(ntmc, nvtxmc, pidmc, vtxmc, mother, kine, kinmom,
+                                             xvmc, yvmc, zvmc, pxmc, pymc, pzmc,
+                                             ipmc, Knemc, Kchmc, trkMC, CurvMC, PhivMC, CotvMC,
+                                             muonAlertPlus, muonAlertMinus, regeneration);
+    if (error != ErrorHandling::ErrorCodes::NO_ERROR)
+      regeneration.status = 3;
+    return error;
+  }
+
   IPGenerated(nvtxmc, mother, ipmc, xvmc, yvmc, zvmc);
 
-  if (mctruth == 1 || mctruth == 2 || mctruth == 4 || mctruth == 5 || mctruth == 7)
+  if (mctruth == 1 || mctruth == 4 || mctruth == 5 || mctruth == 7)
   {
     KSLGenerated(nvtxmc, mother, Kl, xvmc, yvmc, zvmc, Ks, ntmc, pidmc, pxmc, pymc, pzmc);
 
     twoTracksFinder(ntmc, mother, vtxmc, pidmc, Knemc, Kl, Kchmc, Ks, trkMC, pxmc, pymc, pzmc, mctruth, CurvMC, PhivMC, CotvMC, muonAlertPlus, muonAlertMinus);
 
-    if (mctruth == 1 || mctruth == 2 || mctruth == 4 || mctruth == 5)
+    if (mctruth == 1 || mctruth == 4 || mctruth == 5)
     {
       ClusterVariableFinder(ntmc, mother, vtxmc, pidmc, pgammaMC, count, pxmc, pymc, pzmc, neu_vtx, Knemc, region, CylIndObj, cluster, ipmc);
     }
@@ -732,6 +787,180 @@ ErrorHandling::ErrorCodes GeneratedVariables::genVars(
 
   return ErrorHandling::ErrorCodes::NO_ERROR;
 }
+
+ErrorHandling::ErrorCodes GeneratedVariables::regenerationVariables(
+    Int_t ntmc, Int_t nvtxmc, const Int_t *pidmc, const Int_t *vtxmc,
+    const Int_t *mother, const Int_t *kine, const Int_t *kinmom,
+    const Double_t *xvmc, const Double_t *yvmc, const Double_t *zvmc,
+    const Double_t *pxmc, const Double_t *pymc, const Double_t *pzmc,
+    std::vector<Double_t> &ipmc, std::vector<Double_t> &Knemc,
+    std::vector<Double_t> &Kchmc, std::vector<std::vector<Double_t>> &trkMC,
+    std::vector<Double_t> &CurvMC, std::vector<Double_t> &PhivMC,
+    std::vector<Double_t> &CotvMC, Int_t &muonAlertPlus, Int_t &muonAlertMinus,
+    RegenerationTruth &result)
+{
+  using Error = ErrorHandling::ErrorCodes;
+  if (ntmc <= 0 || nvtxmc <= 0 || !pidmc || !vtxmc || !mother || !kine || !kinmom ||
+      !xvmc || !yvmc || !zvmc || !pxmc || !pymc || !pzmc)
+    return Error::IMPROPER_MCTRUTH;
+
+  std::unordered_map<Int_t, Int_t> particles;
+  for (Int_t i = 0; i < ntmc; ++i)
+  {
+    if (vtxmc[i] < 1 || vtxmc[i] > nvtxmc || kine[i] <= 0 ||
+        !particles.emplace(kine[i], i).second ||
+        !std::isfinite(pxmc[i]) || !std::isfinite(pymc[i]) || !std::isfinite(pzmc[i]))
+      return Error::IMPROPER_MCTRUTH;
+  }
+  const auto children = [&](Int_t parent, Int_t pid)
+  {
+    std::vector<Int_t> found;
+    for (Int_t i = 0; i < ntmc; ++i)
+      if (pidmc[i] == pid && kinmom[vtxmc[i] - 1] == kine[parent] &&
+          mother[vtxmc[i] - 1] == pidmc[parent])
+        found.push_back(i);
+    std::sort(found.begin(), found.end(), [&](Int_t a, Int_t b) { return kine[a] < kine[b]; });
+    return found;
+  };
+  Int_t primaryKS = -1, primaryKL = -1;
+  for (Int_t i = 0; i < ntmc; ++i)
+  {
+    if (mother[vtxmc[i] - 1] != 50)
+      continue;
+    if (pidmc[i] == 16)
+    {
+      if (primaryKS != -1) return Error::IMPROPER_MCTRUTH;
+      primaryKS = i;
+    }
+    if (pidmc[i] == 10)
+    {
+      if (primaryKL != -1) return Error::IMPROPER_MCTRUTH;
+      primaryKL = i;
+    }
+  }
+  if (primaryKS < 0 || primaryKL < 0 || vtxmc[primaryKS] != vtxmc[primaryKL])
+    return Error::IMPROPER_MCTRUTH;
+  const auto regenerated = children(primaryKL, 16);
+  if (regenerated.size() != 1)
+    return Error::IMPROPER_MCTRUTH;
+  const Int_t secondaryKS = regenerated[0];
+  const auto primaryPlus = children(primaryKS, 8), primaryMinus = children(primaryKS, 9);
+  const auto primaryPi0 = children(primaryKS, 7);
+  const auto secondaryPlus = children(secondaryKS, 8), secondaryMinus = children(secondaryKS, 9);
+  const auto secondaryPi0 = children(secondaryKS, 7);
+  const bool primaryCharged = primaryPlus.size() == 1 && primaryMinus.size() == 1 &&
+                              primaryPi0.empty() && secondaryPlus.empty() && secondaryMinus.empty() &&
+                              secondaryPi0.size() == 2;
+  const bool secondaryCharged = secondaryPlus.size() == 1 && secondaryMinus.size() == 1 &&
+                                secondaryPi0.empty() && primaryPlus.empty() && primaryMinus.empty() &&
+                                primaryPi0.size() == 2;
+  if (!primaryCharged && !secondaryCharged)
+    return Error::IMPROPER_MCTRUTH;
+  const Int_t charged = primaryCharged ? primaryKS : secondaryKS;
+  const Int_t neutral = primaryCharged ? secondaryKS : primaryKS;
+  const Int_t plus = primaryCharged ? primaryPlus[0] : secondaryPlus[0];
+  const Int_t minus = primaryCharged ? primaryMinus[0] : secondaryMinus[0];
+  const auto &pions = primaryCharged ? secondaryPi0 : primaryPi0;
+  if (vtxmc[plus] != vtxmc[minus] || vtxmc[pions[0]] != vtxmc[pions[1]])
+    return Error::IMPROPER_MCTRUTH;
+
+  const auto position = [&](Int_t vertex)
+  {
+    return std::vector<Double_t>{xvmc[vertex], yvmc[vertex], zvmc[vertex]};
+  };
+  const auto validPosition = [](const std::vector<Double_t> &v)
+  {
+    return std::all_of(v.begin(), v.end(), [](Double_t x) { return std::isfinite(x); });
+  };
+  const auto ip = position(vtxmc[primaryKS] - 1);
+  const auto regenerationPoint = position(vtxmc[secondaryKS] - 1);
+  const auto chargedVertex = position(vtxmc[plus] - 1);
+  const auto neutralVertex = position(vtxmc[pions[0]] - 1);
+  if (!validPosition(ip) || !validPosition(regenerationPoint) ||
+      !validPosition(chargedVertex) || !validPosition(neutralVertex) ||
+      !std::isfinite(PhysicsConstants::mK0) || PhysicsConstants::mK0 <= 0. ||
+      !std::isfinite(PhysicsConstants::mPiCh) || PhysicsConstants::mPiCh <= 0. ||
+      !std::isfinite(PhysicsConstants::cVel) || PhysicsConstants::cVel <= 0. ||
+      !std::isfinite(PhysicsConstants::tau_S_nonCPT) || PhysicsConstants::tau_S_nonCPT <= 0.)
+    return Error::IMPROPER_MCTRUTH;
+  const auto kaon = [&](Int_t i, const std::vector<Double_t> &vertex)
+  {
+    const Double_t p = std::hypot(std::hypot(pxmc[i], pymc[i]), pzmc[i]);
+    return std::vector<Double_t>{pxmc[i], pymc[i], pzmc[i],
+                                 std::hypot(p, PhysicsConstants::mK0), p,
+                                 PhysicsConstants::mK0, vertex[0], vertex[1], vertex[2]};
+  };
+  const auto parent = kaon(primaryKL, regenerationPoint);
+  const auto chargedKaon = kaon(charged, chargedVertex);
+  const auto neutralKaon = kaon(neutral, neutralVertex);
+  const auto segment = [&](const std::vector<Double_t> &k, const std::vector<Double_t> &start,
+                           const std::vector<Double_t> &end, Double_t &lab, Double_t &proper)
+  {
+    if (!std::isfinite(k[4]) || k[4] <= 0.) return false;
+    const Double_t length = std::hypot(std::hypot(end[0] - start[0], end[1] - start[1]), end[2] - start[2]);
+    const Double_t scale = length / (k[4] * PhysicsConstants::cVel * PhysicsConstants::tau_S_nonCPT);
+    lab = scale * k[3];
+    proper = scale * k[5];
+    return std::isfinite(lab) && std::isfinite(proper);
+  };
+  RegenerationTruth out;
+  out.parentKL = parent;
+  out.chargedOrigin = primaryCharged ? 1 : 2;
+  out.neutralOrigin = primaryCharged ? 2 : 1;
+  Double_t directLab = 0., directProper = 0.;
+  if (!segment(parent, ip, regenerationPoint, out.parentLab, out.parentProper) ||
+      !segment(primaryCharged ? neutralKaon : chargedKaon, regenerationPoint,
+               primaryCharged ? neutralVertex : chargedVertex, out.regeneratedLab, out.regeneratedProper) ||
+      !segment(primaryCharged ? chargedKaon : neutralKaon, ip,
+               primaryCharged ? chargedVertex : neutralVertex, directLab, directProper))
+    return Error::IMPROPER_MCTRUTH;
+  out.chargedLab = primaryCharged ? directLab : out.parentLab + out.regeneratedLab;
+  out.chargedProper = primaryCharged ? directProper : out.parentProper + out.regeneratedProper;
+  out.neutralLab = primaryCharged ? out.parentLab + out.regeneratedLab : directLab;
+  out.neutralProper = primaryCharged ? out.parentProper + out.regeneratedProper : directProper;
+
+  for (const Int_t pion : pions)
+  {
+    const auto photons = children(pion, 1);
+    if (photons.size() != 2 || vtxmc[photons[0]] != vtxmc[photons[1]])
+      return Error::IMPROPER_MCTRUTH;
+    for (const auto photon : photons)
+    {
+      const Double_t energy = std::hypot(std::hypot(pxmc[photon], pymc[photon]), pzmc[photon]);
+      if (!std::isfinite(energy) || energy <= 0.) return Error::IMPROPER_MCTRUTH;
+      out.photons.insert(out.photons.end(), {pxmc[photon], pymc[photon], pzmc[photon], energy});
+    }
+  }
+
+  std::vector<std::vector<Double_t>> tracks;
+  std::vector<Double_t> curvature, phi, cotangent;
+  for (const Int_t track : {plus, minus})
+  {
+    const Double_t pt = std::hypot(pxmc[track], pymc[track]);
+    const Double_t p = std::hypot(pt, pzmc[track]);
+    if (!std::isfinite(pt) || pt <= 0. || !std::isfinite(p))
+      return Error::IMPROPER_MCTRUTH;
+    tracks.push_back({pxmc[track], pymc[track], pzmc[track], std::hypot(p, PhysicsConstants::mPiCh), 16.});
+    curvature.push_back((track == plus ? 1. : -1.) * 1000. / pt);
+    phi.push_back(std::atan2(pymc[track], pxmc[track]));
+    cotangent.push_back(pzmc[track] / pt);
+    if (!std::isfinite(curvature.back()) || !std::isfinite(cotangent.back()))
+      return Error::IMPROPER_MCTRUTH;
+  }
+  muonAlertPlus = !children(plus, 5).empty() || !children(plus, 6).empty();
+  muonAlertMinus = !children(minus, 5).empty() || !children(minus, 6).empty();
+  out.status = 1;
+  ipmc = ip;
+  Kchmc = chargedKaon;
+  Knemc = neutralKaon;
+  trkMC = tracks;
+  CurvMC = curvature;
+  PhivMC = phi;
+  CotvMC = cotangent;
+  result = std::move(out);
+  return Error::NO_ERROR;
+}
+
 void GeneratedVariables::ClusterVariableFinder(Int_t ntmc, const Int_t *mother, const Int_t *vtxmc, const Int_t *pidmc, std::vector<std::vector<Double_t>> &pgammaMC, Int_t &count, const Double_t *pxmc, const Double_t *pymc, const Double_t *pzmc, Double_t neu_vtx[3], std::vector<Double_t> &Knemc, std::vector<Double_t> &region, KLOE::CylinderIntersection &CylIndObj, std::vector<Double_t> &cluster, std::vector<Double_t> &ipmc)
 {
   for (Int_t j = 0; j < ntmc; j++)

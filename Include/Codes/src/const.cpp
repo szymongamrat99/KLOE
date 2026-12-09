@@ -193,7 +193,8 @@ namespace KLOE
       {5, "Semileptonic"},
       {6, "Other"},
       {7, "pi+pi-pi+pi-"},
-      {8, "MC sum"}};
+      {8, "MC sum"},
+      {9, "pi+pi-pi+pi-pi0"}};
 
   const std::map<Int_t, TString> otherChannName = {
       {1, "K+K-pi+pi0pi-pi0"},
@@ -226,6 +227,7 @@ namespace KLOE
       {"Semileptonic", "K_{S}K_{L}#rightarrow#pi^{#pm}l^{#mp}#nu#pi^{0}#pi^{0}"},
       {"Other", "Other bkg"},
       {"pi+pi-pi+pi-", "K_{S}K_{L}#rightarrow#pi^{+}#pi^{-}#pi^{+}#pi^{-}"},
+      {"pi+pi-pi+pi-pi0", "K_{S}K_{L}#rightarrow(#pi^{+}#pi^{-})(#pi^{+}#pi^{-}#pi^{0})"},
       {"MC sum", "MC sum"}};
 
   const std::map<TString, TString> otherChannTitle = {
@@ -253,6 +255,8 @@ namespace KLOE
   const std::map<TString, TString> controlSampleTitle = {
     {"hasPM", "K#rightarrow#pi^{+}#pi^{-}"},
     {"has00", "K#rightarrow#pi^{0}#pi^{0}"},
+    {"has_ks_00", "K_{S}#rightarrow#pi^{0}#pi^{0}"},
+    {"has_kl_00", "K_{L}#rightarrow#pi^{0}#pi^{0}"},
     {"has000", "K#rightarrow3#pi^{0}"},
     {"hasSemileptonic", "K#rightarrow#pi^{#pm}l^{#mp}#nu"}
   };
@@ -266,6 +270,7 @@ namespace KLOE
       {"Semileptonic", kBlue},
       {"Other", kGreen - 1},
       {"pi+pi-pi+pi-", kYellow},
+      {"pi+pi-pi+pi-pi0", kAzure},
       {"MC sum", kOrange}};
 
   const std::map<TString, Color_t> otherChannColor = {
@@ -293,6 +298,8 @@ namespace KLOE
   const std::map<TString, TString> controlSampleColor = {
     {"hasPM", "kRed"},
     {"has00", "kBlue"},
+    {"has_ks_00", "kBlue"},
+    {"has_kl_00", "kCyan"},
     {"has000", "kGreen"},
     {"hasSemileptonic", "kMagenta"}
   };
@@ -306,7 +313,8 @@ namespace KLOE
       {5, 0},
       {6, 0},
       {7, 0},
-      {8, 0}};
+      {8, 0},
+      {9, 0}};
 
   Int_t TotalCountMC()
   {

@@ -12,7 +12,7 @@ namespace KLOE
     {
       for (const auto &name : channName)
       {
-        if (name.second != "Data" && name.second != "MC sum")
+        if (name.first > 0 && name.first <= static_cast<Int_t>(channNum))
         {
           _effGraphs[name.second] = new TGraph(_NumOfPts, _x.data(), _y[name.first - 1].data());
           _effGraphs[name.second]->SetMarkerColor(channColor.at(name.first));

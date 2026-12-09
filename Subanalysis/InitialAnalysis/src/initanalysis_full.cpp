@@ -221,7 +221,7 @@ int InitialAnalysis_full(TChain &chain, Controls::FileType &fileTypeOpt, ErrorHa
   Int_t mcflag = 0, mctruth = 0, NCLMIN = 4; // Assuming NCLMIN is 4, adjust as needed;
   std::vector<Int_t> neuclulist;
 
-  UInt_t mctruth_num[8] = {0, 0, 0, 0, 0, 0, 0, 0}; // Array to hold mctruth values
+  UInt_t mctruth_num[10] = {};
 
   // Progress bar
   boost::progress_display show_progress(dataAccess.GetEntries());
@@ -537,6 +537,8 @@ int InitialAnalysis_full(TChain &chain, Controls::FileType &fileTypeOpt, ErrorHa
     // This is a placeholder for your actual analysis logic.
     Bool_t noError = true;
     Bool_t cutCombined = false, passed = false;
+    RegenerationTruth regeneration;
+    ErrorHandling::ErrorCodes generatedError = ErrorHandling::ErrorCodes::NO_ERROR;
 
     baseKin.Chi2SignalKinFit = 999999.;
 
@@ -545,6 +547,9 @@ int InitialAnalysis_full(TChain &chain, Controls::FileType &fileTypeOpt, ErrorHa
     mctruth = 0;
 
     baseKin.resize();
+    baseKin.trk1MC.assign(4, 0.);
+    baseKin.trk2MC.assign(4, 0.);
+    kaonTimesMC = KLOE::KaonProperTimes();
 
     baseKin.ParamSignalFit.resize(N_free["Signal"] + N_const["Signal"]);
     baseKin.ErrorsSignalFit.resize(N_free["Signal"] + N_const["Signal"]);
@@ -714,7 +719,8 @@ int InitialAnalysis_full(TChain &chain, Controls::FileType &fileTypeOpt, ErrorHa
           baseKin.other_flag,
           baseKin.isr_flag,
           baseKin.has_pm,
-          baseKin.has_00,
+          baseKin.has_ks_00,
+          baseKin.has_kl_00,
           baseKin.has_000,
           baseKin.has_semileptonic,
           baseKin.has_ks_pm,
@@ -723,7 +729,21 @@ int InitialAnalysis_full(TChain &chain, Controls::FileType &fileTypeOpt, ErrorHa
       MctruthCounter(mctruth, mctruth_num);
       // -------------------------------------------------------------------
 
-      genVarClassifier.genVars(baseKin.ntmc,
+      const auto enough = [](size_t actual, Int_t required)
+      {
+        return required >= 0 && actual >= static_cast<size_t>(required);
+      };
+      const bool validRegenerationInputs =
+          mctruth != 2 ||
+          (enough(dataAccess.GetKine().size(), baseKin.ntmc) &&
+           enough(dataAccess.GetKinMom().size(), baseKin.nvtxmc) &&
+           enough(baseKin.pidmc.size(), baseKin.ntmc) && enough(baseKin.vtxmc.size(), baseKin.ntmc) &&
+           enough(baseKin.pxmc.size(), baseKin.ntmc) && enough(baseKin.pymc.size(), baseKin.ntmc) &&
+           enough(baseKin.pzmc.size(), baseKin.ntmc) && enough(baseKin.mother.size(), baseKin.nvtxmc) &&
+           enough(baseKin.xvmc.size(), baseKin.nvtxmc) && enough(baseKin.yvmc.size(), baseKin.nvtxmc) &&
+           enough(baseKin.zvmc.size(), baseKin.nvtxmc));
+      if (validRegenerationInputs)
+        generatedError = genVarClassifier.genVars(baseKin.ntmc,
                                baseKin.nvtxmc,
                                baseKin.nclu,
                                baseKin.pidmc.data(),
@@ -749,19 +769,37 @@ int InitialAnalysis_full(TChain &chain, Controls::FileType &fileTypeOpt, ErrorHa
                                baseKin.goodClusIndex,
                                clusterMC,
                                baseKin.muonAlertPlus,
-                               baseKin.muonAlertMinus);
+                               baseKin.muonAlertMinus,
+                               dataAccess.GetKine().data(),
+                               dataAccess.GetKinMom().data(),
+                               regeneration);
+      else
+      {
+        generatedError = ErrorHandling::ErrorCodes::IMPROPER_MCTRUTH;
+        regeneration.status = 3;
+        baseKin.ipmc.assign(3, 0.);
+        baseKin.Kchmc.assign(9, 0.);
+        baseKin.Knemc.assign(9, 0.);
+        trkMC.clear();
+      }
 
-      std::vector<Double_t> kaonChMom = {baseKin.Kchmc[0], baseKin.Kchmc[1], baseKin.Kchmc[2], baseKin.Kchmc[3]},
+      if (generatedError == ErrorHandling::ErrorCodes::NO_ERROR)
+      {
+        std::vector<Double_t> kaonChMom = {baseKin.Kchmc[0], baseKin.Kchmc[1], baseKin.Kchmc[2], baseKin.Kchmc[3]},
                             kaonChPos = {baseKin.Kchmc[6], baseKin.Kchmc[7], baseKin.Kchmc[8]},
                             kaonNeMom = {baseKin.Knemc[0], baseKin.Knemc[1], baseKin.Knemc[2], baseKin.Knemc[3]},
                             kaonNePos = {baseKin.Knemc[6], baseKin.Knemc[7], baseKin.Knemc[8]},
                             ipPos = {baseKin.ipmc[0], baseKin.ipmc[1], baseKin.ipmc[2]};
 
-      kaonTimesMC = Obj.CalculateKaonProperTimes(kaonChMom, kaonChPos, kaonNeMom, kaonNePos, ipPos);
+        kaonTimesMC = Obj.CalculateKaonProperTimes(kaonChMom, kaonChPos, kaonNeMom, kaonNePos, ipPos);
+      }
+      else
+        LOG_PHYSICS_ERROR(logger, generatedError, mctruth, ErrorHandling::LogFiles::LogType::ERROR);
 
       KLOE::channEventCount[mctruth]++;
 
-      if (mctruth == 1)
+      if ((mctruth == 1 || mctruth == 2) && generatedError == ErrorHandling::ErrorCodes::NO_ERROR &&
+          trkMC.size() >= 2 && trkMC[0].size() >= 4 && trkMC[1].size() >= 4)
       {
         baseKin.trk1MC[0] = trkMC[0][0];
         baseKin.trk1MC[1] = trkMC[0][1];
@@ -2098,6 +2136,7 @@ int InitialAnalysis_full(TChain &chain, Controls::FileType &fileTypeOpt, ErrorHa
           {"nvtxmc", baseKin.nvtxmc},
           {"bunchnum", baseKin.bunchnum},
           {"errorcode", baseKin.errorCode},
+          {"generatedErrorCode", static_cast<Int_t>(generatedError)},
           {"goodClustersTriKinFitSize", baseKin.goodClustersTriKinFit.size()},
           {"goodClustersSixSize", baseKin.goodClustersSix.size()},
           {"goodClustersTriangleSize", baseKin.goodClustersTriangle.size()},
@@ -2108,7 +2147,8 @@ int InitialAnalysis_full(TChain &chain, Controls::FileType &fileTypeOpt, ErrorHa
           {"otherFlag", baseKin.other_flag},
           {"isrFlag", baseKin.isr_flag},
           {"hasPM", baseKin.has_pm},
-          {"has00", baseKin.has_00},
+          {"has_ks_00", baseKin.has_ks_00},
+          {"has_kl_00", baseKin.has_kl_00},
           {"has000", baseKin.has_000},
           {"hasSemileptonic", baseKin.has_semileptonic},
           {"hasKsPM", baseKin.has_ks_pm},
@@ -2418,6 +2458,9 @@ int InitialAnalysis_full(TChain &chain, Controls::FileType &fileTypeOpt, ErrorHa
           {"phiMomPMKLFit", baseKin.phiPMMomFitKL},
           {"ipPMKLFit", baseKin.ipPMFitKL}};
 
+      intArrays["kine"] = dataAccess.GetKine();
+      intArrays["kinmom"] = dataAccess.GetKinMom();
+      regeneration.AddTo(intVars, floatVars, floatArrays, true);
       writer.Fill(intVars, floatVars, intArrays, floatArrays);
     }
     else
@@ -2436,13 +2479,14 @@ int InitialAnalysis_full(TChain &chain, Controls::FileType &fileTypeOpt, ErrorHa
 
   for (Int_t i = 1; i <= 7; i++)
     std::cout << "Mctruth " << i << " count: " << KLOE::channEventCount[i] << std::endl;
+  std::cout << "Mctruth 9 count: " << KLOE::channEventCount[9] << std::endl;
 
   // Wyniki
   cutter.CutSummary();
 
-  std::map<ErrorHandling::ErrorCodes, int> physicsErrorCountsPerMctruth[8];
+  std::map<ErrorHandling::ErrorCodes, int> physicsErrorCountsPerMctruth[10];
 
-  for (int i = 0; i < 8; ++i)
+  for (int i = 0; i < 10; ++i)
   {
     physicsErrorCountsPerMctruth[i] = logger.getPhysicsErrorCountsForMctruth(i);
   };
@@ -2457,7 +2501,7 @@ int InitialAnalysis_full(TChain &chain, Controls::FileType &fileTypeOpt, ErrorHa
   return 0;
 }
 
-void MctruthCounter(Int_t mctruth, UInt_t mctruth_num[8])
+void MctruthCounter(Int_t mctruth, UInt_t mctruth_num[10])
 {
   switch (mctruth)
   {
@@ -2484,6 +2528,9 @@ void MctruthCounter(Int_t mctruth, UInt_t mctruth_num[8])
     break;
   case 7:
     mctruth_num[7]++;
+    break;
+  case 9:
+    mctruth_num[9]++;
     break;
   default:
     std::cerr << "Unknown mctruth value: " << mctruth << std::endl;

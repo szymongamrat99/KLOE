@@ -4,10 +4,43 @@
 #include <TMath.h>
 #include <ErrorLogs.h>
 #include <cylinder_intersection.h>
+#include <map>
+#include <string>
+#include <vector>
+
+struct RegenerationTruth
+{
+  // Origins: 0 = unavailable, 1 = produced by phi, 2 = regenerated from KL.
+  Int_t status = 0;
+  Int_t chargedOrigin = 0;
+  Int_t neutralOrigin = 0;
+  std::vector<Double_t> parentKL;
+  // Four consecutive [px, py, pz, E] vectors from the neutral KS.
+  std::vector<Double_t> photons;
+  Double_t parentLab = 0., parentProper = 0.;
+  Double_t regeneratedLab = 0., regeneratedProper = 0.;
+  Double_t chargedLab = 0., chargedProper = 0.;
+  Double_t neutralLab = 0., neutralProper = 0.;
+
+  void AddTo(std::map<std::string, Int_t> &ints,
+             std::map<std::string, Double_t> &floats,
+             std::map<std::string, std::vector<Double_t>> &arrays,
+             bool saveTimes) const;
+};
 
 class GeneratedVariables
 {
 private:
+  ErrorHandling::ErrorCodes regenerationVariables(
+      Int_t ntmc, Int_t nvtxmc, const Int_t *pidmc, const Int_t *vtxmc,
+      const Int_t *mother, const Int_t *kine, const Int_t *kinmom,
+      const Double_t *xvmc, const Double_t *yvmc, const Double_t *zvmc,
+      const Double_t *pxmc, const Double_t *pymc, const Double_t *pzmc,
+      std::vector<Double_t> &ipmc, std::vector<Double_t> &Knemc,
+      std::vector<Double_t> &Kchmc, std::vector<std::vector<Double_t>> &trkMC,
+      std::vector<Double_t> &CurvMC, std::vector<Double_t> &PhivMC,
+      std::vector<Double_t> &CotvMC, Int_t &muonAlertPlus, Int_t &muonAlertMinus,
+      RegenerationTruth &result);
   void IPGenerated(Int_t nvtxmc, const Int_t *mother, std::vector<Double_t> &ipmc, const Double_t *xvmc, const Double_t *yvmc, const Double_t *zvmc);
   void KSLGenerated(Int_t nvtxmc, const Int_t *mother, Double_t Kl[9], const Double_t *xvmc, const Double_t *yvmc, const Double_t *zvmc, Double_t Ks[9], Int_t ntmc, const Int_t *pidmc, const Double_t *pxmc, const Double_t *pymc, const Double_t *pzmc);
   void twoTracksFinder(Int_t ntmc, const Int_t *mother, const Int_t *vtxmc, const Int_t *pidmc, std::vector<Double_t> &Knemc, Double_t Kl[9], std::vector<Double_t> &Kchmc, Double_t Ks[9], std::vector<std::vector<Double_t>> &trkMC, const Double_t *pxmc, const Double_t *pymc, const Double_t *pzmc, Int_t mctruth, std::vector<Double_t> &CurvMC, std::vector<Double_t> &PhivMC, std::vector<Double_t> &CotvMC, Int_t &muonAlertPlus, Int_t &muonAlertMinus);
@@ -54,7 +87,8 @@ public:
       Int_t &other_flag,
       Int_t &isr_flag,
       Int_t &has_pm,
-      Int_t &has_00,
+      Int_t &has_ks_00,
+      Int_t &has_kl_00,
       Int_t &has_000,
       Int_t &has_semileptonic,
       Int_t &has_ks_pm,
@@ -107,7 +141,10 @@ public:
       std::vector<Int_t> &good_clus_ind,
       std::vector<std::vector<Double_t>> cluster_rec,
       Int_t &muonAlertPlus,
-      Int_t &muonAlertMinus);
+      Int_t &muonAlertMinus,
+      const Int_t *kine,
+      const Int_t *kinmom,
+      RegenerationTruth &regeneration);
 
   void MCvsReconstructedClustersComparator(const std::vector<Int_t> neuclulist, const std::vector<Int_t> gtaken, const std::vector<Int_t> Pnum1, const Int_t ntmc, const std::vector<Int_t> mother, const std::vector<Int_t> vtxmc, const std::vector<Int_t> pidmc, const std::vector<Int_t> kine, const std::vector<Int_t> kinmom, std::vector<Int_t> &goodCluster);
 };
