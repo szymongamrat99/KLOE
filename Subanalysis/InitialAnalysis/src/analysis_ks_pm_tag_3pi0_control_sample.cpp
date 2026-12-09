@@ -54,7 +54,7 @@ int InitialAnalysis_ks_pm_tag_3pi0(TChain &chain, Controls::FileType &fileTypeOp
   analysisConfig.Print();
 
   // --------------- DataAccessWrapper initialization ----------------
-  KLOE::DataAccessWrapper dataAccess(chain, logger);
+  KLOE::DataAccessWrapper dataAccess(chain, logger, false, true);
 
   // Inicjalizacja wrapper'a
   if (!dataAccess.Initialize())
@@ -362,8 +362,19 @@ int InitialAnalysis_ks_pm_tag_3pi0(TChain &chain, Controls::FileType &fileTypeOp
   AnalysisSegments analysisSegments(dataAccess, baseKin, Obj, logger);
   Long64_t readEvents = 0, neutralPreselected = 0, neutralReconstructed = 0, neutralTagPassed = 0;
 
+  int checkedTreeNumber = -1;
   while (dataAccess.Next())
   {
+    if (chain.GetTreeNumber() != checkedTreeNumber)
+    {
+      checkedTreeNumber = chain.GetTreeNumber();
+      if (!chain.GetTree() || !chain.GetTree()->GetBranch("QuaLv"))
+      {
+        std::cerr << "ERROR: Missing required QuaLv branch in "
+                  << (chain.GetFile() ? chain.GetFile()->GetName() : "<unknown file>") << std::endl;
+        return 1;
+      }
+    }
     // Here you would process each entry in the tree.
     // For example, you can read values from the tree and perform calculations.
     // This is a placeholder for your actual analysis logic.
@@ -602,7 +613,8 @@ int InitialAnalysis_ks_pm_tag_3pi0(TChain &chain, Controls::FileType &fileTypeOp
     if (chargedInputsStage.status == StageStatus::PASSED)
     {
       // Check if there is at least one vertex with two attached oppositely charged tracks
-      baseKin.chargedVtxList = AuxiliaryMethods::CheckVtxWithTwoTracks(dataAccess.GetIv());
+      baseKin.chargedVtxList = AuxiliaryMethods::CheckVtxWithTwoTracks(
+          chargedInputs.iv, chargedInputs.curvature, dataAccess.GetQualv());
 
         chargedCandidate = analysisSegments.ReconstructCharged(
           chargedInputs, ChargedHypothesis::PION_PION, isMC, false, noSmearingCovariance);

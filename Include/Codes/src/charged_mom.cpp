@@ -606,6 +606,19 @@ namespace KLOE
   template <typename F, typename T>
   Int_t ChargedVtxRec<F, T>::KaonMomFromBoost(F *pKaon, F *pboost, F *pKaonBoost) const
   {
+    const auto invalid = [&](ErrorHandling::ErrorCodes err)
+    {
+      LOG_EVENT(_logger, err, logMessages[0], ErrorHandling::LogFiles::LogType::ERROR);
+      return static_cast<Int_t>(err);
+    };
+    if (!pKaon || !pboost || !pKaonBoost)
+      return invalid(ErrorHandling::ErrorCodes::NULL_POINTER);
+    for (Int_t i : {0, 1, 2, 6, 7, 8})
+      if (!std::isfinite(pKaon[i]))
+        return invalid(ErrorHandling::ErrorCodes::NAN_VAL);
+    for (Int_t i = 0; i < 4; ++i)
+      if (!std::isfinite(pboost[i]))
+        return invalid(ErrorHandling::ErrorCodes::NAN_VAL);
     F
         pK_from_boost = 0.,
         pb_mod = 0.,
@@ -627,6 +640,14 @@ namespace KLOE
       dot += pKaon[i] * pboost[i];
     }
 
+    if (!std::isfinite(pb_mod) || !std::isfinite(pK_mod) || !std::isfinite(dot))
+      return invalid(ErrorHandling::ErrorCodes::NAN_VAL);
+    if (pb_mod <= 0. || pK_mod <= 0. || pboost[3] <= 0. ||
+        std::pow(pboost[3], 2) <= pb_mod)
+      return invalid(ErrorHandling::ErrorCodes::DENOM_EQ_ZERO);
+    if (!std::isfinite(pb_mod * pK_mod) || pb_mod * pK_mod == 0. ||
+        !std::isfinite(std::pow(pboost[3], 2)))
+      return invalid(ErrorHandling::ErrorCodes::NAN_VAL);
     cosb_sq = std::pow(dot, 2) / (pb_mod * pK_mod);
 
     pb_mod = std::sqrt(pb_mod);
@@ -648,11 +669,13 @@ namespace KLOE
     try
     {
       // Check, if this is a quadratic equation
+      if (!std::isfinite(A) || !std::isfinite(B) || !std::isfinite(C) || !std::isfinite(disc))
+        throw ErrorHandling::ErrorCodes::NAN_VAL;
       if (A == 0)
         throw ErrorHandling::ErrorCodes::DENOM_EQ_ZERO;
 
       // Check, if discriminant is good
-      if (disc < 0. && disc > -100.)
+      if (disc < 0. && disc >= -100.)
         disc = 0.;
       else if (disc < -100.)
         throw ErrorHandling::ErrorCodes::DELTA_LT_ZERO;
@@ -670,9 +693,11 @@ namespace KLOE
         P1 = (-B + disc) / A,
         P2 = (-B - disc) / A;
 
-    if (P1 > 0. && P2 < 0.)
+    if (!std::isfinite(P1) || !std::isfinite(P2))
+      return invalid(ErrorHandling::ErrorCodes::NAN_VAL);
+    if (P1 > 0. && P2 <= 0.)
       pK_from_boost = std::sqrt(P1);
-    else if (P2 > 0. && P1 < 0.)
+    else if (P2 > 0. && P1 <= 0.)
       pK_from_boost = std::sqrt(P2);
     else if (P1 > 0. && P2 > 0.)
     {
@@ -681,11 +706,19 @@ namespace KLOE
       else
         pK_from_boost = std::sqrt(std::max(P1, P2));
     }
+    if (!std::isfinite(pK_from_boost) || pK_from_boost <= 0.)
+      return invalid(ErrorHandling::ErrorCodes::RANGE);
 
+    const F scale = pK_from_boost / pK_mod;
+    if (!std::isfinite(scale) || !std::isfinite(std::hypot(pK_from_boost, PhysicsConstants::mK0)))
+      return invalid(ErrorHandling::ErrorCodes::NAN_VAL);
     for (Int_t i = 0; i < 3; i++)
-      pKaonBoost[i] = pKaon[i] * (pK_from_boost / pK_mod);
+      if (!std::isfinite(pKaon[i] * scale))
+        return invalid(ErrorHandling::ErrorCodes::NAN_VAL);
+    for (Int_t i = 0; i < 3; i++)
+      pKaonBoost[i] = pKaon[i] * scale;
 
-    pKaonBoost[3] = std::sqrt(std::pow(pK_from_boost, 2) + std::pow(PhysicsConstants::mK0, 2));
+    pKaonBoost[3] = std::hypot(pK_from_boost, PhysicsConstants::mK0);
     pKaonBoost[4] = pK_from_boost;
     pKaonBoost[5] = PhysicsConstants::mK0;
     pKaonBoost[6] = pKaon[6];
@@ -697,97 +730,24 @@ namespace KLOE
   template <typename F, typename T>
   Int_t ChargedVtxRec<F, T>::KaonMomFromBoost(std::vector<F> &pKaon, F *pboost, std::vector<F> &pKaonBoost) const
   {
-    F
-        pK_from_boost = 0.,
-        pb_mod = 0.,
-        pK_mod = 0.,
-        dot = 0.,
-        cosb_sq = 0.,
-        beta_sq = 0.,
-        beta_gamma_sq = 0.,
-        gamma_sq = 0.,
-        pcm_sq = 0.,
-        C = 0.,
-        A = 0.,
-        B = 0.;
-
-    for (Int_t i = 0; i < 3; i++)
+    if (pKaon.size() < 9 || pKaonBoost.size() < 9)
     {
-      pb_mod += std::pow(pboost[i], 2);
-      pK_mod += std::pow(pKaon[i], 2);
-      dot += pKaon[i] * pboost[i];
-    }
-
-    cosb_sq = std::pow(dot, 2) / (pb_mod * pK_mod);
-
-    pb_mod = std::sqrt(pb_mod);
-    pK_mod = std::sqrt(pK_mod);
-
-    beta_sq = std::pow(pb_mod / pboost[3], 2);
-    beta_gamma_sq = std::pow(pb_mod, 2) / (std::pow(pboost[3], 2) - std::pow(pb_mod, 2));
-    gamma_sq = 1. + beta_gamma_sq;
-
-    pcm_sq = 0.25 * (std::pow(pboost[3], 2) - std::pow(pb_mod, 2)) - std::pow(PhysicsConstants::mK0, 2);
-
-    C = std::pow(beta_gamma_sq * std::pow(PhysicsConstants::mK0, 2) - pcm_sq, 2);
-    A = std::pow(gamma_sq * (1. - beta_sq * cosb_sq), 2);
-    B = gamma_sq * ((1. + beta_sq * cosb_sq) * (beta_gamma_sq * std::pow(PhysicsConstants::mK0, 2) - pcm_sq) - 2. * beta_gamma_sq * std::pow(PhysicsConstants::mK0, 2) * cosb_sq);
-
-    F
-        disc = std::pow(B, 2) - A * C;
-
-    try
-    {
-      // Check, if this is a quadratic equation
-      if (A == 0)
-        throw ErrorHandling::ErrorCodes::DENOM_EQ_ZERO;
-
-      // Check, if discriminant is good
-      if (disc < 0. && disc > -100.)
-        disc = 0.;
-      else if (disc < -100.)
-        throw ErrorHandling::ErrorCodes::DELTA_LT_ZERO;
-    }
-    catch (ErrorHandling::ErrorCodes err)
-    {
+      auto err = ErrorHandling::ErrorCodes::RANGE;
       LOG_EVENT(_logger, err, logMessages[0], ErrorHandling::LogFiles::LogType::ERROR);
-      return Int_t(err);
+      return static_cast<Int_t>(err);
     }
-
-    disc = std::sqrt(disc);
-
-    F
-        P1 = (-B + disc) / A,
-        P2 = (-B - disc) / A;
-
-    if (P1 > 0. && P2 < 0.)
-      pK_from_boost = std::sqrt(P1);
-    else if (P2 > 0. && P1 < 0.)
-      pK_from_boost = std::sqrt(P2);
-    else if (P1 > 0. && P2 > 0.)
-    {
-      if (dot < 0.)
-        pK_from_boost = std::sqrt(std::min(P1, P2));
-      else
-        pK_from_boost = std::sqrt(std::max(P1, P2));
-    }
-
-    for (Int_t i = 0; i < 3; i++)
-      pKaonBoost[i] = pKaon[i] * (pK_from_boost / pK_mod);
-
-    pKaonBoost[3] = std::sqrt(std::pow(pK_from_boost, 2) + std::pow(PhysicsConstants::mK0, 2));
-    pKaonBoost[4] = pK_from_boost;
-    pKaonBoost[5] = PhysicsConstants::mK0;
-    pKaonBoost[6] = pKaon[6];
-    pKaonBoost[7] = pKaon[7];
-    pKaonBoost[8] = pKaon[8];
-
-    return 0;
+    return KaonMomFromBoost(pKaon.data(), pboost, pKaonBoost.data());
   }
 
   template <typename F, typename T>
   Int_t ChargedVtxRec<F, T>::IPBoostCorr(F *X_line, F *vec_line, F *X_plane, F *vec_plane, F *int_point) const
   {
+    if (!X_line || !vec_line || !X_plane || !vec_plane || !int_point)
+    {
+      auto err = ErrorHandling::ErrorCodes::NULL_POINTER;
+      LOG_EVENT(_logger, err, logMessages[4], ErrorHandling::LogFiles::LogType::ERROR);
+      return Int_t(err);
+    }
     F dot_prod_up = 0.,
       dot_prod_down = 0.;
 
@@ -799,13 +759,21 @@ namespace KLOE
 
     try
     {
+      if (!std::isfinite(dot_prod_up) || !std::isfinite(dot_prod_down))
+        throw ErrorHandling::ErrorCodes::NAN_VAL;
       if (dot_prod_down == 0)
         throw ErrorHandling::ErrorCodes::DENOM_EQ_ZERO;
 
+      const F factor = dot_prod_up / dot_prod_down;
+      if (!std::isfinite(factor))
+        throw ErrorHandling::ErrorCodes::NAN_VAL;
       for (Int_t i = 0; i < 3; i++)
       {
-        int_point[i] = X_line[i] + (dot_prod_up / dot_prod_down) * vec_line[i];
+        if (!std::isfinite(X_line[i] + factor * vec_line[i]))
+          throw ErrorHandling::ErrorCodes::NAN_VAL;
       }
+      for (Int_t i = 0; i < 3; i++)
+        int_point[i] = X_line[i] + factor * vec_line[i];
 
       return 0;
     }
@@ -819,32 +787,13 @@ namespace KLOE
   template <typename F, typename T>
   Int_t ChargedVtxRec<F, T>::IPBoostCorr(F *X_line, F *vec_line, F *X_plane, F *vec_plane, std::vector<F> &int_point) const
   {
-    F dot_prod_up = 0.,
-      dot_prod_down = 0.;
-
-    for (Int_t i = 0; i < 3; i++)
+    if (int_point.size() < 3)
     {
-      dot_prod_up += (X_line[i] - X_plane[i]) * vec_plane[i];
-      dot_prod_down += vec_line[i] * vec_plane[i];
-    }
-
-    try
-    {
-      if (dot_prod_down == 0)
-        throw ErrorHandling::ErrorCodes::DENOM_EQ_ZERO;
-
-      for (Int_t i = 0; i < 3; i++)
-      {
-        int_point[i] = X_line[i] + (dot_prod_up / dot_prod_down) * vec_line[i];
-      }
-
-      return 0;
-    }
-    catch (ErrorHandling::ErrorCodes err)
-    {
+      auto err = ErrorHandling::ErrorCodes::RANGE;
       LOG_EVENT(_logger, err, logMessages[4], ErrorHandling::LogFiles::LogType::ERROR);
       return Int_t(err);
     }
+    return IPBoostCorr(X_line, vec_line, X_plane, vec_plane, int_point.data());
   }
 
   template <typename F, typename T>

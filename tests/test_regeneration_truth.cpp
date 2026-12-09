@@ -7,11 +7,14 @@
 #include <VariableConfig.h>
 #include <const.h>
 #include "../Subanalysis/InitialAnalysis/inc/initialanalysis.hpp"
+#include "../Subanalysis/InitialAnalysis/inc/auxiliary_methods.h"
 
 #include <algorithm>
 #include <array>
 #include <cmath>
 #include <fstream>
+#include <limits>
+#include <stdexcept>
 #include <boost/filesystem.hpp>
 #include <TFile.h>
 #include <TTree.h>
@@ -73,6 +76,18 @@ struct RegenerationFixture
     return truth;
   }
 };
+}
+
+BOOST_AUTO_TEST_CASE(charged_vertex_list_requires_quality_and_opposite_tracks)
+{
+  const std::vector<int> iv{0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 5, 6, 6, 7, 7, 9, 9};
+  const std::vector<double> curvature{1, -1, 1, -1, -1, 1, 1, -1, 1, 1,
+                                      1, -1, 1, 0, -1, 1,
+                                      std::numeric_limits<double>::quiet_NaN(), 1, -1};
+  const std::vector<int> quality{1, -1, 0, 1, 1, 1, 1};
+  const auto vertices = AuxiliaryMethods::CheckVtxWithTwoTracks(iv, curvature, quality);
+  BOOST_CHECK(vertices == std::vector<int>({1, 2}));
+  BOOST_CHECK_THROW(AuxiliaryMethods::CheckVtxWithTwoTracks({1}, {}, {1}), std::invalid_argument);
 }
 
 BOOST_AUTO_TEST_CASE(regeneration_keeps_both_final_kaons_and_sums_segment_times)
@@ -305,6 +320,7 @@ BOOST_AUTO_TEST_CASE(regeneration_is_written_before_preselection_and_after_tag)
     KLOE::VariableConfig variables;
     std::map<TString, std::array<Int_t, 16>> ints;
     std::map<TString, std::array<Float_t, 16>> floats;
+    tree.Branch("QuaLv", ints["qualv"].data(), "QuaLv[16]/I");
     for (const auto &key : variables.GetAllKeys())
     {
       const auto *info = variables.GetVariableInfo(key);
@@ -356,6 +372,11 @@ BOOST_AUTO_TEST_CASE(regeneration_is_written_before_preselection_and_after_tag)
     tree.Fill();
     copy(f.vertices, ints["vtxmc"]);
     ints["nev"][0] = 2; ints["nclu"][0] = 6;
+    ints["nv"][0] = 1; ints["ntv"][0] = 2;
+    ints["iv"][0] = ints["iv"][1] = 1;
+    ints["qualv"][0] = -1;
+    floats["curv"][0] = 1.; floats["curv"][1] = -1.;
+    floats["pxtv"][0] = 200.; floats["pxtv"][1] = -200.;
     tree.Fill();
     const std::vector<Int_t> pipiPi0Pid{16, 10, 8, 9, 8, 9, 7};
     const std::vector<Int_t> pipiPi0Vertices{1, 1, 3, 3, 4, 4, 4};
@@ -365,6 +386,15 @@ BOOST_AUTO_TEST_CASE(regeneration_is_written_before_preselection_and_after_tag)
     ints["mother"][3] = 10; ints["kinmom"][3] = 102;
     ints["ntmc"][0] = pipiPi0Pid.size();
     ints["nev"][0] = 3;
+    floats["curv"][1] = 1.;
+    tree.Fill();
+    ints["nev"][0] = 4;
+    ints["ntv"][0] = 1;
+    tree.Fill();
+    ints["nev"][0] = 5;
+    ints["ntv"][0] = 2;
+    ints["qualv"][0] = 0;
+    floats["curv"][1] = -1.;
     tree.Fill();
     tree.Write();
   }
@@ -381,11 +411,14 @@ BOOST_AUTO_TEST_CASE(regeneration_is_written_before_preselection_and_after_tag)
   {
     auto *tree = dynamic_cast<TTree *>(file.Get(name));
     BOOST_REQUIRE_MESSAGE(tree, name);
-    BOOST_REQUIRE_EQUAL(tree->GetEntries(), std::string(name) == "BeforePreselection" ? 3 : 2);
+    BOOST_REQUIRE_EQUAL(tree->GetEntries(), std::string(name) == "BeforePreselection" ? 5 : 4);
     Int_t truth = 0, status = 0, chargedOrigin = 0, neutralOrigin = 0, times = 0, error = -1,
           hasKs00 = -1, hasKl00 = -1;
     Double_t physical = 0., parent = 0., regenerated = 0., proxy = 0.;
     std::vector<Double_t> *charged = nullptr, *neutral = nullptr, *kl = nullptr, *photons = nullptr, *track = nullptr;
+    std::vector<Int_t> *vertexList = nullptr;
+    if (std::string(name) == "h1")
+      tree->SetBranchAddress("chargedVtxList", &vertexList);
     tree->SetBranchAddress("mctruth", &truth);
     tree->SetBranchAddress("generatedErrorCode", &error);
     BOOST_REQUIRE(tree->GetBranch("has_ks_00"));
@@ -407,6 +440,11 @@ BOOST_AUTO_TEST_CASE(regeneration_is_written_before_preselection_and_after_tag)
     for (Long64_t i = 0; i < tree->GetEntries(); ++i)
     {
       tree->GetEntry(i);
+      if (std::string(name) == "h1")
+      {
+        BOOST_REQUIRE(vertexList);
+        BOOST_CHECK(*vertexList == (i == 0 ? std::vector<Int_t>{1} : std::vector<Int_t>{}));
+      }
       if (truth == 9)
       {
         BOOST_CHECK_EQUAL(error, 0);
@@ -435,4 +473,21 @@ BOOST_AUTO_TEST_CASE(regeneration_is_written_before_preselection_and_after_tag)
     }
     tree->ResetBranchAddresses();
   }
+  const fs::path missingQuality = tmp / "missing_quality_v1.root";
+  {
+    TFile original(input.string().c_str(), "READ");
+    auto *sourceTree = dynamic_cast<TTree *>(original.Get("h1"));
+    BOOST_REQUIRE(sourceTree);
+    sourceTree->SetBranchStatus("QuaLv", false);
+    TFile missing(missingQuality.string().c_str(), "RECREATE");
+    auto *copy = sourceTree->CloneTree();
+    BOOST_REQUIRE(copy);
+    copy->Write();
+  }
+  TChain incomplete("h1");
+  BOOST_REQUIRE(incomplete.Add(input.string().c_str()));
+  BOOST_REQUIRE(incomplete.Add(missingQuality.string().c_str()));
+  BOOST_REQUIRE(incomplete.Add(input.string().c_str()));
+  BOOST_CHECK_EQUAL(InitialAnalysis_ks_pm_tag_3pi0(incomplete, fileType, *logger, obj, true, 2), 1);
+  BOOST_CHECK_EQUAL(incomplete.GetTreeNumber(), 1);
 }

@@ -3,10 +3,19 @@
 #include <cmath>
 #include <vector>
 #include <array>
+#include <limits>
 
 #include "../Include/Codes/inc/charged_mom.h"
 #include "../Include/Codes/inc/closest_approach.h"
 #include "../Include/Codes/inc/const.h"
+#include "../Include/Codes/inc/neu_triangle.h"
+#include "../Include/Codes/inc/KinFitter.h"
+#include "../Include/Codes/inc/pmKinFit.h"
+#include "../Include/Codes/inc/neutralKinFit.h"
+#include "../Include/Codes/inc/signalKinFit.h"
+#include "../Include/Codes/inc/omegaKinFit.h"
+#include "../Include/Codes/inc/threePi0KinFit.h"
+#include "../Include/Codes/inc/trilaterationKinFit.h"
 
 // ============================================================
 //  Helper: create a temporary logger for unit tests
@@ -167,9 +176,9 @@ BOOST_AUTO_TEST_SUITE(ClosestApproachSuite)
 BOOST_AUTO_TEST_CASE(parallel_offset_lines)
 {
   // Dwie proste wzdłuż osi Z, odległe o 2 w X
-  Float_t p1[3] = {0, 0, 0}, v1[3] = {0, 0, 1};
-  Float_t p2[3] = {2, 0, 0}, v2[3] = {0, 0, 1};
-  Float_t ip[3] = {};
+  Double_t p1[3] = {0, 0, 0}, v1[3] = {0, 0, 1};
+  Double_t p2[3] = {2, 0, 0}, v2[3] = {0, 0, 1};
+  Double_t ip[3] = {};
 
   // Uwaga: linie równoległe → iloczyn wektorowy = 0, wynik niezdefiniowany
   // Test sprawdza, że funkcja nie crashuje
@@ -181,15 +190,15 @@ BOOST_AUTO_TEST_CASE(parallel_offset_lines)
 BOOST_AUTO_TEST_CASE(crossing_lines_at_origin)
 {
   // Linia 1: (0,0,0) + t*(1,0,0), linia 2: (0,0,0) + s*(0,1,0)
-  Float_t p1[3] = {0, 0, 0}, v1[3] = {1, 0, 0};
-  Float_t p2[3] = {0, 0, 0}, v2[3] = {0, 1, 0};
-  Float_t ip[3] = {};
+  Double_t p1[3] = {0, 0, 0}, v1[3] = {1, 0, 0};
+  Double_t p2[3] = {0, 0, 0}, v2[3] = {0, 1, 0};
+  Double_t ip[3] = {};
 
   closest_approach(p1, v1, p2, v2, ip);
 
-  BOOST_CHECK_SMALL(ip[0], 1e-5f);
-  BOOST_CHECK_SMALL(ip[1], 1e-5f);
-  BOOST_CHECK_SMALL(ip[2], 1e-5f);
+  BOOST_CHECK_SMALL(ip[0], 1e-5);
+  BOOST_CHECK_SMALL(ip[1], 1e-5);
+  BOOST_CHECK_SMALL(ip[2], 1e-5);
 }
 
 BOOST_AUTO_TEST_CASE(skew_lines_known_result)
@@ -197,15 +206,15 @@ BOOST_AUTO_TEST_CASE(skew_lines_known_result)
   // Linia 1: (0,0,0) + t*(1,0,0) → oś X
   // Linia 2: (0,1,0) + s*(0,0,1) → równoległa do Z, przesunięta w Y o 1
   // Najbliższy punkt na L1 to (0,0,0)
-  Float_t p1[3] = {0, 0, 0}, v1[3] = {1, 0, 0};
-  Float_t p2[3] = {0, 1, 0}, v2[3] = {0, 0, 1};
-  Float_t ip[3] = {};
+  Double_t p1[3] = {0, 0, 0}, v1[3] = {1, 0, 0};
+  Double_t p2[3] = {0, 1, 0}, v2[3] = {0, 0, 1};
+  Double_t ip[3] = {};
 
   closest_approach(p1, v1, p2, v2, ip);
 
-  BOOST_CHECK_SMALL(ip[0], 1e-5f);
-  BOOST_CHECK_SMALL(ip[1], 1e-5f);
-  BOOST_CHECK_SMALL(ip[2], 1e-5f);
+  BOOST_CHECK_SMALL(ip[0], 1e-5);
+  BOOST_CHECK_SMALL(ip[1], 1e-5);
+  BOOST_CHECK_SMALL(ip[2], 1e-5);
 }
 
 BOOST_AUTO_TEST_SUITE_END()
@@ -436,5 +445,199 @@ BOOST_AUTO_TEST_CASE(vector_overload_same_result)
     BOOST_CHECK_CLOSE(pKaonBoostArr[i], pKaonBoostVec[i], 1e-6);
 }
 
+BOOST_AUTO_TEST_CASE(invalid_boost_inputs_are_rejected)
+{
+  KLOE::ChargedVtxRec<double, int> rec(testLogger());
+  double kaon[9] = {1., 0., 0.}, output[9] = {};
+  double beam[4] = {0., 0., 0., 1020.};
+  BOOST_CHECK_NE(rec.KaonMomFromBoost(kaon, beam, output), 0);
+  beam[0] = 15.;
+  kaon[0] = 0.;
+  BOOST_CHECK_NE(rec.KaonMomFromBoost(kaon, beam, output), 0);
+  kaon[0] = 1.;
+  beam[3] = std::numeric_limits<double>::infinity();
+  BOOST_CHECK_NE(rec.KaonMomFromBoost(kaon, beam, output), 0);
+  std::vector<double> shortKaon(3), result(9);
+  BOOST_CHECK_NE(rec.KaonMomFromBoost(shortKaon, beam, result), 0);
+}
+
+BOOST_AUTO_TEST_CASE(ip_rejects_nonfinite_direction)
+{
+  KLOE::ChargedVtxRec<double, int> rec(testLogger());
+  double point[3] = {}, direction[3] = {std::numeric_limits<double>::quiet_NaN(), 1., 0.};
+  double normal[3] = {1., 0., 0.}, output[3] = {7., 7., 7.};
+  BOOST_CHECK_NE(rec.IPBoostCorr(point, direction, point, normal, output), 0);
+  BOOST_CHECK_EQUAL(output[0], 7.);
+}
+
 BOOST_AUTO_TEST_SUITE_END()
+
+BOOST_AUTO_TEST_CASE(numerical_triangle_nominal_and_zero_distance)
+{
+  double clusters[6][5] = {}, ip[3] = {}, beam[4] = {15., 0., 0., 1020.};
+  double kaon[4] = {100., 0., 0., 500.}, vertex[4] = {}, residuals[6] = {};
+  double sum = 0., spread = 0.;
+  for (int i = 0; i < 6; ++i)
+  {
+    clusters[i][0] = 100. + i;
+    clusters[i][1] = 20. + i;
+    clusters[i][2] = 10. - i;
+    clusters[i][3] = (100. + std::sqrt(std::pow(clusters[i][0] - 20., 2) +
+                     std::pow(clusters[i][1], 2) + std::pow(clusters[i][2], 2))) / PhysicsConstants::cVel;
+    clusters[i][4] = 50.;
+  }
+  for (int count : {4, 6})
+  {
+    BOOST_REQUIRE_EQUAL(neu_triangle(&sum, &spread, clusters, ip, beam, kaon, vertex, residuals, testLogger(), count), 0);
+    BOOST_CHECK_CLOSE(vertex[0], 20., 1e-6);
+    BOOST_CHECK_SMALL(sum, 1e-8);
+  }
+  clusters[0][0] = clusters[0][1] = clusters[0][2] = 0.;
+  BOOST_CHECK_EQUAL(neu_triangle(&sum, &spread, clusters, ip, beam, kaon, vertex, residuals, testLogger(), 6),
+                    int(ErrorHandling::ErrorCodes::DENOM_EQ_ZERO));
+}
+
+BOOST_AUTO_TEST_CASE(kaon_time_rejects_nonphysical_velocity)
+{
+  KLOE::pm00 analysis;
+  double lab = 0., cm = 0.;
+  const std::vector<double> ip{0., 0., 0.}, vertex{10., 0., 0.};
+  analysis.CalculateSingleKaonTime({100., 0., 0., 500.}, vertex, ip, lab, cm);
+  BOOST_CHECK(std::isfinite(lab) && lab > 0.);
+  BOOST_CHECK(std::isfinite(cm) && cm > 0.);
+  for (const std::vector<double> momentum : {std::vector<double>{100., 0., 0., 0.},
+                                               std::vector<double>{100., 0., 0., 100.},
+                                               std::vector<double>{std::numeric_limits<double>::quiet_NaN(), 0., 0., 500.}})
+  {
+    analysis.CalculateSingleKaonTime(momentum, vertex, ip, lab, cm);
+    BOOST_CHECK_EQUAL(lab, -999.);
+    BOOST_CHECK_EQUAL(cm, -999.);
+  }
+  const auto times = analysis.CalculateKaonProperTimes({100., 0., 0., 500.}, vertex,
+                                                        {0., 0., 0., 0.}, vertex, ip);
+  BOOST_CHECK_EQUAL(times.deltaTimeLAB, -999.);
+  BOOST_CHECK_EQUAL(times.deltaTimeCM, -999.);
+}
+
+BOOST_AUTO_TEST_CASE(fit_propagates_initialization_and_constraint_errors)
+{
+  KLOE::KinFitter fit("ThreePi0Global", 49, 0, 1, 0, 3, 0.001, testLogger());
+  fit.ConstraintSet({"PxConsvLAB"});
+  double params[49] = {}, errors[49];
+  std::fill(errors, errors + 49, 1.);
+  errors[0] = 0.;
+  BOOST_CHECK_NE(fit.ParameterInitialization(params, errors), 0);
+  fit.FitFunction();
+  BOOST_CHECK(!fit.LastFitConverged());
+  BOOST_CHECK(fit.LastFitError() == ErrorHandling::ErrorCodes::DENOM_EQ_ZERO);
+  errors[0] = 1.;
+  BOOST_REQUIRE_EQUAL(fit.ParameterInitialization(params, errors), 0);
+  fit.FitFunction();
+  BOOST_CHECK(!fit.LastFitConverged());
+  BOOST_CHECK(fit.LastFitError() == ErrorHandling::ErrorCodes::DENOM_EQ_ZERO);
+}
+
+BOOST_AUTO_TEST_CASE(all_fit_wrappers_reject_nonconvergence)
+{
+  const std::vector<Double_t> tracks[2] = {{120., 20., 10.}, {-30., 40., 20.}};
+  const std::vector<Double_t> trackErrors[2] = {{1., 1., 1.}, {1., 1., 1.}};
+  const std::vector<Double_t> clusters[6] = {
+      {120., 10., 40., 5., 80.}, {-130., 30., 50., 6., 80.},
+      {20., 150., 60., 7., 80.}, {40., -110., 80., 8., 80.},
+      {30., 40., 180., 9., 80.}, {-40., -50., -140., 10., 80.}};
+  const std::vector<Double_t> position{1., 2., 3.}, errors3{1., 1., 1.};
+  const std::vector<Double_t> beam{15., 2., 1., 1020.}, errors4{1., 1., 1., 1.};
+
+  KLOE::PMKinFit pm(16, 0, 2, 0, 0.01, testLogger());
+  pm.SetParameters(tracks, trackErrors, position, errors3, beam, errors4, position, errors3);
+  BOOST_CHECK(pm.Reconstruct() == ErrorHandling::ErrorCodes::PM_KIN_FIT);
+  BOOST_CHECK(!pm.LastFitConverged() && pm.LastFitError() == ErrorHandling::ErrorCodes::NO_ERROR);
+  const std::vector<Double_t> invalidErrors{0., 1., 1.};
+  pm.SetParameters(tracks, trackErrors, position, invalidErrors, beam, errors4, position, errors3);
+  BOOST_CHECK(pm.Reconstruct() == ErrorHandling::ErrorCodes::DENOM_EQ_ZERO);
+
+  KLOE::NeutralKinFit neutral(30, 0, 6, 0, 0.01, testLogger());
+  neutral.SetParameters(clusters, beam, errors4, position, errors3, position, errors3);
+  BOOST_CHECK(neutral.Reconstruct() == ErrorHandling::ErrorCodes::NEU_KIN_FIT);
+  BOOST_CHECK(!neutral.LastFitConverged() && neutral.LastFitError() == ErrorHandling::ErrorCodes::NO_ERROR);
+
+  KLOE::SignalKinFit signal(39, 0, 10, 0, 0.01, testLogger());
+  signal.SetParameters(tracks, trackErrors, clusters, position, errors3, beam, errors4,
+                       position, errors3, position, errors3);
+  BOOST_CHECK(signal.Reconstruct() == ErrorHandling::ErrorCodes::SIGNAL_KIN_FIT);
+  BOOST_CHECK(!signal.LastFitConverged() && signal.LastFitError() == ErrorHandling::ErrorCodes::NO_ERROR);
+
+  KLOE::OmegaKinFit omega(36, 0, 9, 0, 0.01, testLogger());
+  omega.SetParameters(tracks, trackErrors, clusters, beam, errors4, position, errors3, position, errors3);
+  BOOST_CHECK(omega.Reconstruct() == ErrorHandling::ErrorCodes::OMEGA_KIN_FIT);
+  BOOST_CHECK(!omega.LastFitConverged() && omega.LastFitError() == ErrorHandling::ErrorCodes::NO_ERROR);
+
+  KLOE::ThreePi0KinFit threePi0(49, 0, 12, 0, 0.01, testLogger());
+  threePi0.SetParameters(tracks, trackErrors, clusters, position, errors3, beam, errors4,
+                         position, errors3, position, errors3);
+  BOOST_CHECK(threePi0.Reconstruct() == ErrorHandling::ErrorCodes::THREE_PI0_KIN_FIT);
+  BOOST_CHECK(!threePi0.LastFitConverged() && threePi0.LastFitError() == ErrorHandling::ErrorCodes::NO_ERROR);
+}
+
+BOOST_AUTO_TEST_CASE(four_gamma_selection_rejects_unconverged_attempts)
+{
+  const auto properties = boost::filesystem::absolute(__FILE__).parent_path().parent_path() / "Subanalysis/Properties";
+  const char *oldPropertiesEnv = std::getenv("KLOE_PROPERTIES_PATH");
+  const char *oldPdgEnv = std::getenv("KLOE_PDGAPI_PATH");
+  const bool hadProperties = oldPropertiesEnv != nullptr, hadPdg = oldPdgEnv != nullptr;
+  const std::string oldProperties = hadProperties ? oldPropertiesEnv : "";
+  const std::string oldPdg = hadPdg ? oldPdgEnv : "";
+  setenv("KLOE_PROPERTIES_PATH", properties.string().c_str(), 1);
+  setenv("KLOE_PDGAPI_PATH", (properties / "pdg_api").string().c_str(), 1);
+  auto &config = ConfigManager::getInstance();
+  config.setupLogger(new ErrorHandling::ErrorLogs());
+  config.loadConfig();
+  if (hadProperties) setenv("KLOE_PROPERTIES_PATH", oldProperties.c_str(), 1);
+  else unsetenv("KLOE_PROPERTIES_PATH");
+  if (hadPdg) setenv("KLOE_PDGAPI_PATH", oldPdg.c_str(), 1);
+  else unsetenv("KLOE_PDGAPI_PATH");
+
+  std::vector<Double_t> clusters[5];
+  const double positions[4][3] = {
+      {120., 10., 40.}, {-130., 30., 50.}, {20., 150., 60.}, {40., -110., 80.}};
+  for (const auto &position : positions)
+  {
+    for (int j = 0; j < 3; ++j)
+      clusters[j].push_back(position[j]);
+    clusters[3].push_back(1. + std::sqrt(std::pow(position[0] - 10., 2) +
+                                                std::pow(position[1] - 20., 2) +
+                                                std::pow(position[2] - 30., 2)) / PhysicsConstants::cVel);
+    clusters[4].push_back(80.);
+  }
+  const std::vector<Int_t> indices{1, 2, 3, 4};
+  const std::vector<Double_t> beam{15., 2., 1., 1020.}, ip{0., 0., 0.};
+  KLOE::TrilaterationReconstructionKinFit fit(24, 3, 5, 0, 0.01, 0, 0, testLogger());
+  fit.SetParameters(clusters, indices, beam, {0., 1., 1., 1.}, ip);
+  BOOST_CHECK(fit.Reconstruct() == ErrorHandling::ErrorCodes::TRILATERATION_KIN_FIT);
+  BOOST_REQUIRE(fit.LastFitError() == ErrorHandling::ErrorCodes::DENOM_EQ_ZERO);
+  fit.SetParameters(clusters, indices, beam, {1., 1., 1., 1.}, ip);
+  BOOST_CHECK(fit.Reconstruct() == ErrorHandling::ErrorCodes::TRILATERATION_KIN_FIT);
+  BOOST_CHECK(!fit.LastFitConverged() && fit.LastFitError() == ErrorHandling::ErrorCodes::NO_ERROR);
+
+  const Double_t oldKaonMass = PhysicsConstants::mK0;
+  PhysicsConstants::mK0 = 497.611;
+  KLOE::TrilaterationReconstructionKinFit shortFit(24, 3, 5, 1, 1e-20, 0, 0, testLogger());
+  shortFit.SetParameters(clusters, indices, beam, {1., 1., 1., 1.}, ip);
+  const auto shortResult = shortFit.Reconstruct();
+  KLOE::TrilaterationReconstructionKinFit longFit(24, 3, 5, 150, 0.01, 0, 0, testLogger());
+  longFit.SetParameters(clusters, indices, beam, {1., 1., 1., 1.}, ip);
+  const auto convergedResult = longFit.Reconstruct();
+  PhysicsConstants::mK0 = oldKaonMass;
+  BOOST_CHECK(shortResult == ErrorHandling::ErrorCodes::TRILATERATION_KIN_FIT);
+  BOOST_CHECK(!shortFit.LastFitConverged() && shortFit.LastFitError() == ErrorHandling::ErrorCodes::NO_ERROR);
+  BOOST_REQUIRE(convergedResult == ErrorHandling::ErrorCodes::NO_ERROR);
+  BOOST_CHECK(longFit.LastFitConverged());
+  Int_t bunch = 0;
+  Double_t chi2 = 0.;
+  std::vector<Int_t> selected;
+  std::vector<Double_t> fittedIP, photons[4], kaon, vertex, pulls;
+  longFit.GetResults(bunch, fittedIP, selected, photons, kaon, vertex, chi2, pulls);
+  BOOST_CHECK_EQUAL(selected.size(), 4);
+  BOOST_CHECK(std::isfinite(chi2));
+}
 

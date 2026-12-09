@@ -77,6 +77,7 @@ KinFitter::~KinFitter()
 
 Int_t KinFitter::ParameterInitialization(Float_t *Params, Float_t *Errors)
 {
+  _initializationError = ErrorHandling::ErrorCodes::NO_ERROR;
   TMatrixD SubV(_N_free, _N_free);
   SubV.Zero();
 
@@ -87,10 +88,14 @@ Int_t KinFitter::ParameterInitialization(Float_t *Params, Float_t *Errors)
     // Under assumption that there are no cross-correlations between variables
     _V_init(i, i) = std::pow(Errors[i], 2);
 
-    if (std::isnan(_V_init(i, i)))
-      _err_flag = true;
+    if (!std::isfinite(_X_init(i)) || !std::isfinite(_V_init(i, i)))
+      _initializationError = ErrorHandling::ErrorCodes::NAN_VAL;
+    else if (i < _N_free && (_V_init(i, i) <= 0. || !std::isfinite(1. / _V_init(i, i))))
+      _initializationError = ErrorHandling::ErrorCodes::DENOM_EQ_ZERO;
   }
 
+  if (_initializationError != ErrorHandling::ErrorCodes::NO_ERROR)
+    return static_cast<Int_t>(_initializationError);
   _V_init.GetSub(0, _N_free - 1, 0, _N_free - 1, SubV);
 
   SubV.Invert();
@@ -104,6 +109,7 @@ Int_t KinFitter::ParameterInitialization(Float_t *Params, Float_t *Errors)
 
 Int_t KinFitter::ParameterInitialization(Double_t *Params, Double_t *Errors)
 {
+  _initializationError = ErrorHandling::ErrorCodes::NO_ERROR;
   TMatrixD SubV(_N_free, _N_free);
   SubV.Zero();
 
@@ -114,10 +120,14 @@ Int_t KinFitter::ParameterInitialization(Double_t *Params, Double_t *Errors)
     // Under assumption that there are now cross-correlations between variables
     _V_init(i, i) = std::pow(Errors[i], 2);
 
-    if (std::isnan(_V_init(i, i)))
-      _err_flag = true;
+    if (!std::isfinite(_X_init(i)) || !std::isfinite(_V_init(i, i)))
+      _initializationError = ErrorHandling::ErrorCodes::NAN_VAL;
+    else if (i < _N_free && (_V_init(i, i) <= 0. || !std::isfinite(1. / _V_init(i, i))))
+      _initializationError = ErrorHandling::ErrorCodes::DENOM_EQ_ZERO;
   }
 
+  if (_initializationError != ErrorHandling::ErrorCodes::NO_ERROR)
+    return static_cast<Int_t>(_initializationError);
   _V_init.GetSub(0, _N_free - 1, 0, _N_free - 1, SubV);
 
   SubV.Invert();
@@ -151,7 +161,12 @@ Double_t KinFitter::FitFunction(Double_t bunchCorr)
 
   _err_code = ErrorHandling::ErrorCodes::NO_ERROR;
   _lastFitConverged = false;
-  _lastFitError = ErrorHandling::ErrorCodes::NO_ERROR;
+  _lastFitError = _initializationError;
+  if (_lastFitError != ErrorHandling::ErrorCodes::NO_ERROR)
+  {
+    LOG_EVENT(_logger, _lastFitError, "Invalid kinematic fit parameters or uncertainties", ErrorHandling::LogFiles::LogType::ERROR);
+    return _CHISQR;
+  }
 
   Double_t CHISQRTOT = 0.;
 
@@ -194,6 +209,8 @@ Double_t KinFitter::FitFunction(Double_t bunchCorr)
       {
         _constraints[l].SetParameters(_X.GetMatrixArray());
         _C(l) = _constraints[l].EvalPar(0, _X.GetMatrixArray());
+        if (!std::isfinite(_C(l)))
+          throw ErrorHandling::ErrorCodes::NAN_VAL;
         for (Int_t m = 0; m < _N_free + _N_const; m++)
         {
           Double_t auxVal = 0.;
@@ -203,6 +220,8 @@ Double_t KinFitter::FitFunction(Double_t bunchCorr)
             // Explicit central-difference numerical gradient
             // (bypasses TF1::GradientPar / Clad for ROOT 6.36+ compatibility)
             Double_t eps_step = 0.01 * std::sqrt(_V(m, m));
+            if (!std::isfinite(eps_step))
+              throw ErrorHandling::ErrorCodes::NAN_VAL;
             if (eps_step < 1e-12) eps_step = 1e-6;
 
             Double_t parOrig = _constraints[l].GetParameter(m);
@@ -216,6 +235,8 @@ Double_t KinFitter::FitFunction(Double_t bunchCorr)
             _constraints[l].SetParameter(m, parOrig); // restore original
 
             auxVal = (fPlus - fMinus) / (2.0 * eps_step);
+            if (!std::isfinite(auxVal))
+              throw ErrorHandling::ErrorCodes::NAN_VAL;
 
             _D(l, m) = auxVal;
           }
@@ -233,7 +254,7 @@ Double_t KinFitter::FitFunction(Double_t bunchCorr)
       Bool_t svdStatus = false;
       Double_t condition = svd.Condition();
 
-      if (condition > 1e17)
+      if (!std::isfinite(condition) || condition > 1e17)
       {
         throw ErrorHandling::ErrorCodes::DET_ZERO;
       }
@@ -268,6 +289,8 @@ Double_t KinFitter::FitFunction(Double_t bunchCorr)
           maxDeltaX = relChange;
       }
 
+      if (!finiteIteration)
+        throw ErrorHandling::ErrorCodes::NAN_VAL;
       if (std::abs(_CHISQR - _CHISQRTMP) < _CHISQRSTEP || maxDeltaX < 1e-5)
       {
         _lastFitConverged = finiteIteration;
@@ -291,11 +314,13 @@ Double_t KinFitter::FitFunction(Double_t bunchCorr)
     catch (ErrorHandling::ErrorCodes err)
     {
       _lastFitError = err;
-      // _err_code = err;
-      // _logger.getErrLog(err, "iteration no. " + std::to_string(i));
+      LOG_EVENT(_logger, err, "Kinematic fit iteration failed", ErrorHandling::LogFiles::LogType::ERROR);
       break;
     }
   }
+
+  if (_lastFitError != ErrorHandling::ErrorCodes::NO_ERROR || !_lastFitConverged)
+    return _CHISQR;
 
   if (_mode == "SignalGlobal")
   {
@@ -303,7 +328,15 @@ Double_t KinFitter::FitFunction(Double_t bunchCorr)
   }
   else if (_mode == "ThreePi0Global")
   {
-    _obj3PI0->IntermediateReconstruction(_X.GetMatrixArray());
+    try
+    {
+      _obj3PI0->IntermediateReconstruction(_X.GetMatrixArray());
+    }
+    catch (ErrorHandling::ErrorCodes err)
+    {
+      _lastFitConverged = false;
+      _lastFitError = err;
+    }
   }
   else if (_mode == "Trilateration")
   {

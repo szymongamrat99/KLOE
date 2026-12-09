@@ -178,6 +178,8 @@ namespace KLOE
 
               CHISQRTMP = KinFitter::FitFunction(Tcorr);
 
+              if (!LastFitConverged() || LastFitError() != ErrorHandling::ErrorCodes::NO_ERROR)
+                continue;
               if (std::isnan(CHISQRTMP) || std::isinf(CHISQRTMP))
               {
                 CHISQRTMP = 999.;

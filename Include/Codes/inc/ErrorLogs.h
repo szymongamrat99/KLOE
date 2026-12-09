@@ -260,6 +260,8 @@ namespace ErrorHandling
         return "Did not pass the Charged Tracks (PM) kin fit.";
       case ErrorCodes::NEU_KIN_FIT:
         return "Did not pass the Neutral (NEU) kin fit.";
+      case ErrorCodes::THREE_PI0_KIN_FIT:
+        return "Did not pass the three pi0 kin fit.";
 
       // Cut-related logs
       case ErrorCodes::CUT_CHI2_SIGNAL:

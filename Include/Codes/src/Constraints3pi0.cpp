@@ -178,6 +178,9 @@ void Constraints3PI0::IntermediateReconstruction()
 
 void Constraints3PI0::IntermediateReconstruction(Double_t *p)
 {
+  for (Int_t i = 0; i < 49; ++i)
+    if (!std::isfinite(p[i]))
+      throw ErrorHandling::ErrorCodes::NAN_VAL;
   if (fip.size() != 3)
   {
     fip.clear();
@@ -225,7 +228,9 @@ void Constraints3PI0::IntermediateReconstruction(Double_t *p)
   fKchrec.SetLorentzVectors();
   fKchrec.SetTotalVector();
 
-  KaonMomFromBoost(fKchrec.total.data(), fphi.fourMom.data(), fKchboost.total.data());
+  const Int_t boostError = KaonMomFromBoost(fKchrec.total.data(), fphi.fourMom.data(), fKchboost.total.data());
+  if (boostError != 0)
+    throw static_cast<ErrorHandling::ErrorCodes>(boostError);
   fKchboost.SetPositionAndMomentumFromTotal();
   fKchboost.SetLorentzVectors();
 
@@ -243,7 +248,11 @@ void Constraints3PI0::IntermediateReconstruction(Double_t *p)
                        0.}; // Vector perpendicular to the plane from Bhabha momentum
 
   // Corrected IP event by event
-  IPBoostCorr(X_line, mom, xB, plane_perp, fip.data());
+  const Int_t ipError = IPBoostCorr(X_line, mom, xB, plane_perp, fip.data());
+  if (ipError != 0)
+    throw static_cast<ErrorHandling::ErrorCodes>(ipError);
+  if (!std::isfinite(fip[2]))
+    throw ErrorHandling::ErrorCodes::NAN_VAL;
 
   fip[0] = fphi.vtxPos[0];
   fip[1] = fphi.vtxPos[1];
@@ -267,6 +276,14 @@ void Constraints3PI0::IntermediateReconstruction(Double_t *p)
 
   for (Int_t i = 0; i < 6; i++)
   {
+    const Double_t dx = fphoton[i].clusterParams[0] - fKnereclor.fourPos[0];
+    const Double_t dy = fphoton[i].clusterParams[1] - fKnereclor.fourPos[1];
+    const Double_t dz = fphoton[i].clusterParams[2] - fKnereclor.fourPos[2];
+    const Double_t distance = std::hypot(std::hypot(dx, dy), dz);
+    if (!std::isfinite(distance))
+      throw ErrorHandling::ErrorCodes::NAN_VAL;
+    if (distance == 0.)
+      throw ErrorHandling::ErrorCodes::DENOM_EQ_ZERO;
     neutral_mom(fphoton.at(i).clusterParams[0],
                 fphoton.at(i).clusterParams[1],
                 fphoton.at(i).clusterParams[2],

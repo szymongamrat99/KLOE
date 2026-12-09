@@ -144,6 +144,10 @@ namespace KLOE
 
 			_CHISQRMIN = KinFitter::FitFunction();
 
+			if (!LastFitConverged() || LastFitError() != ErrorHandling::ErrorCodes::NO_ERROR)
+				return LastFitError() == ErrorHandling::ErrorCodes::NO_ERROR
+						   ? ErrorHandling::ErrorCodes::THREE_PI0_KIN_FIT : LastFitError();
+
 			KinFitter::GetResultsThreePi0(_X_min, _V_min, _X_init_min, _V_init, _trkFit.data(), _KchrecFit, _KchboostFit, _ipFit, _photonFit.data(), _KnerecFit, _KnereclorFit);
 
 			_isConverged = 1;

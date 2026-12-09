@@ -337,6 +337,9 @@ int omegarec_kin_fit(TChain &chain, Controls::DataType &dataType, ErrorHandling:
 
 								CHISQRTMP = kinematicFitObj.FitFunction();
 
+								if (!kinematicFitObj.LastFitConverged() ||
+								    kinematicFitObj.LastFitError() != ErrorHandling::ErrorCodes::NO_ERROR)
+									continue;
 								if (std::abs(CHISQRTMP) < std::abs(CHISQRMIN))
 								{
 									isConverged = 1;

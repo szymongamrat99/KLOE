@@ -1,5 +1,6 @@
 #include <kloe_class.h>
 #include <const.h>
+#include <atomic>
 #include <iostream>
 #include <string>
 #include <vector>
@@ -1064,8 +1065,10 @@ namespace KLOE
                             result.kaon2TimeLAB, result.kaon2TimeCM);
 
     // Oblicz różnice czasów
-    result.deltaTimeLAB = result.kaon1TimeLAB - result.kaon2TimeLAB;
-    result.deltaTimeCM = result.kaon1TimeCM - result.kaon2TimeCM;
+    result.deltaTimeLAB = result.kaon1TimeLAB == -999. || result.kaon2TimeLAB == -999.
+                              ? -999. : result.kaon1TimeLAB - result.kaon2TimeLAB;
+    result.deltaTimeCM = result.kaon1TimeCM == -999. || result.kaon2TimeCM == -999.
+                             ? -999. : result.kaon1TimeCM - result.kaon2TimeCM;
 
     return result;
   }
@@ -1077,13 +1080,38 @@ namespace KLOE
       Double_t &timeLAB,
       Double_t &timeCM)
   {
+    const auto invalid = [&](const char *message)
+    {
+      static std::atomic<unsigned int> count{0};
+      const auto occurrence = count.fetch_add(1, std::memory_order_relaxed);
+      if (occurrence < 10)
+        std::cerr << "ERROR: CalculateSingleKaonTime: " << message << std::endl;
+      else if (occurrence == 10)
+        std::cerr << "ERROR: Further CalculateSingleKaonTime errors are suppressed." << std::endl;
+      timeLAB = -999.0;
+      timeCM = -999.0;
+    };
     // Sprawdź rozmiary wektorów
     if (kaonMom.size() < 4 || kaonPos.size() < 3 ||
         ipPos.size() < 3)
     {
-      std::cerr << "ERROR: Invalid vector sizes in CalculateSingleKaonTime" << std::endl;
-      timeLAB = -999.0;
-      timeCM = -999.0;
+      invalid("invalid vector sizes");
+      return;
+    }
+    for (size_t i = 0; i < 4; ++i)
+    {
+      if (!std::isfinite(kaonMom[i]) ||
+          (i < 3 && (!std::isfinite(kaonPos[i]) || !std::isfinite(ipPos[i]))))
+      {
+        invalid("non-finite kinematics");
+        return;
+      }
+    }
+    if (kaonMom[3] <= 0. || !std::isfinite(PhysicsConstants::cVel) ||
+        PhysicsConstants::cVel <= 0. || !std::isfinite(PhysicsConstants::tau_S_nonCPT) ||
+        PhysicsConstants::tau_S_nonCPT <= 0.)
+    {
+      invalid("invalid energy or time normalization");
       return;
     }
 
@@ -1101,14 +1129,19 @@ namespace KLOE
     Double_t kaonTotalBetaLAB = kaonBetaLAB.Mag();
 
     // Czas w układzie LAB
-    if (kaonTotalBetaLAB > 0)
+    if (std::isfinite(kaonTotalBetaLAB) && kaonTotalBetaLAB > 0. && kaonTotalBetaLAB < 1. &&
+        std::isfinite(kaonPathLAB))
     {
       timeLAB = kaonPathLAB / kaonTotalBetaLAB;
+      if (!std::isfinite(timeLAB))
+      {
+        invalid("non-finite lab time");
+        return;
+      }
     }
     else
     {
-      timeLAB = -999.0;
-      timeCM = -999.0;
+      invalid("invalid kaon velocity or path");
       return;
     }
 
@@ -1126,6 +1159,8 @@ namespace KLOE
     // Czas własny w jednostkach τ_S
     timeCM = kaon4VecKaonCM.T() / (PhysicsConstants::cVel * PhysicsConstants::tau_S_nonCPT);
     timeLAB = timeLAB / (PhysicsConstants::cVel * PhysicsConstants::tau_S_nonCPT);
+    if (!std::isfinite(timeLAB) || !std::isfinite(timeCM))
+      invalid("non-finite calculated time");
   }
 }
 

@@ -32,6 +32,7 @@ void createInput(const fs::path &path)
   KLOE::VariableConfig config;
   std::map<TString, std::array<Int_t, 16>> ints;
   std::map<TString, std::array<Float_t, 16>> floats;
+  tree.Branch("QuaLv", ints["qualv"].data(), "QuaLv[16]/I");
   for (const auto &key : config.GetAllKeys())
   {
     const auto *info = config.GetVariableInfo(key);
@@ -102,6 +103,7 @@ void createInput(const fs::path &path)
   ints["nev"][0] = 4;
   ints["nv"][0] = 1;
   ints["ntv"][0] = 2;
+  ints["qualv"][0] = 1;
   ints["iv"][0] = ints["iv"][1] = 1;
   floats["curv"][0] = 1.;
   floats["curv"][1] = -1.;

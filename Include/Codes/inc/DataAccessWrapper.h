@@ -37,8 +37,10 @@ namespace KLOE
      * @brief Konstruktor
      * @param chain Referencja do TChain
      * @param useTTreeReader Czy używać TTreeReader dla plików v2 (domyślnie false - używa SetBranchAddress)
+     * @param readVertexQuality Czy odczytywać wymaganą gałąź QuaLv
      */
-    explicit DataAccessWrapper(TChain &chain, ErrorHandling::ErrorLogs &logger, Bool_t useTTreeReader = false);
+    explicit DataAccessWrapper(TChain &chain, ErrorHandling::ErrorLogs &logger,
+                               Bool_t useTTreeReader = false, Bool_t readVertexQuality = false);
 
     /// Destruktor
     ~DataAccessWrapper();
@@ -107,6 +109,7 @@ namespace KLOE
     const std::vector<Int_t> &GetAssCl() const;
     const std::vector<Int_t> &GetAssTr() const;
     const std::vector<Int_t> &GetIv() const;
+    const std::vector<Int_t> &GetQualv() const;
     const std::vector<Int_t> &GetVtxMC() const;
     const std::vector<Int_t> &GetPidMC() const;
     const std::vector<Int_t> &GetMother() const;

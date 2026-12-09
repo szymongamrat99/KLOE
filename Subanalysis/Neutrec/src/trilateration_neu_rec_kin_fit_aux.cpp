@@ -271,6 +271,9 @@ Int_t TrilaterationNeurecKinfit(TChain &chain, Controls::DataType &dataType, Err
 
                   CHISQRTMP = kinematicFitObj->FitFunction(Tcorr);
 
+                  if (!kinematicFitObj->LastFitConverged() ||
+                      kinematicFitObj->LastFitError() != ErrorHandling::ErrorCodes::NO_ERROR)
+                    continue;
                   kinematicFitObj->GetResults(X, V, X_init, V_init);
 
                   Reconstructor R;

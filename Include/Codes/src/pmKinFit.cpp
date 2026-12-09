@@ -90,6 +90,10 @@ namespace KLOE
 
 			_CHISQRMIN = KinFitter::FitFunction();
 
+			if (LastFitError() != ErrorHandling::ErrorCodes::NO_ERROR)
+				return LastFitError();
+			if (!LastFitConverged())
+				return ErrorHandling::ErrorCodes::PM_KIN_FIT;
 			KinFitter::GetResults(_X_min, _V_min, _X_init_min, _V_init, _trkFit.data(), _KchrecFit, _KchboostFit, _ipFit, _phiMomFit);
 
 			_isConverged = 1;

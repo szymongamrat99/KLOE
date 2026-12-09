@@ -114,6 +114,10 @@ namespace KLOE
 
     _CHISQRMIN = KinFitter::FitFunction();
 
+    if (LastFitError() != ErrorHandling::ErrorCodes::NO_ERROR)
+      return LastFitError();
+    if (!LastFitConverged())
+      return ErrorHandling::ErrorCodes::OMEGA_KIN_FIT;
     KinFitter::GetResults(_X_min, _V_min, _X_init_min, _V_init, _trkFit.data(), _OmegaFit, _ipFit, _photonFit.data(), _Pi0OmegaFit.data(), _PhiMomFit);
 
     return ErrorHandling::ErrorCodes::NO_ERROR;

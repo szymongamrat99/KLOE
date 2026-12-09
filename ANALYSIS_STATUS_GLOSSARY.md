@@ -97,6 +97,16 @@ Nie każdy kod występuje w tym potoku; znaczenie ściśle zależy od etapu.
 problemów mogą pojawić się w `error.log`; logi nie zastępują drzewa decyzji
 dla każdego zdarzenia.
 
+Fity signal, 3π⁰, ω, PM i neutralny zwracają szczegółowy błąd numeryczny
+albo właściwy dla fitu kod błędu przy braku zbieżności, zamiast zapisywać
+wynik nieudanego fitu. Fit trilateracyjny 4γ odrzuca niezbieżne próby
+kombinacji klastrów i czasu; jeśli żadna próba nie zostanie przyjęta, zwraca
+kod 307. `LastFitConverged()` dla niego dotyczy ostatniej próby, niekoniecznie
+wybranej kombinacji; wynik całego etapu opisuje `neutralFourGammaFitStatus`.
+Niepoprawne czasy
+pojedynczego kaonu mają wartość `-999`; komunikaty o tych błędach są
+ograniczone do pierwszych dziesięciu w procesie.
+
 ## Odrzucone zdarzenia i przykład ROOT
 
 Drzewo `h1` zawiera zdarzenia po wymaganej preselekcji, rekonstrukcji 6γ
@@ -105,6 +115,12 @@ odpowiednie wcześniejsze etapy, jeśli włączono `output.saveBeforePreselectio
 i `output.saveBeforeCuts`. Nie są włączane samą flagą `saveMCTruthAlways`;
 aktualny przykład konfiguracji ma oba wyłączone. Nie jest to osobne drzewo
 z gotową decyzją każdego cięcia dla wszystkich zdarzeń.
+
+W tagu 3π⁰ `chargedVtxList` zawiera indeksy `iv` (liczone od 1) wierzchołków
+o `QuaLv` równym 1 lub -1, z dokładnie dwoma śladami o przeciwnych, niezerowych
+znakach krzywizny. Lista nie jest cięciem tagu; w próbce kontrolnej brak
+takiego wierzchołka sam nie usuwa zdarzenia z `h1`. Gałąź wejściowa `QuaLv`
+jest wymagana.
 
 Na konsoli liczniki `read`, `neutral preselection`, `6gamma reconstruction`,
 `neutral tag cuts` są nieważone i zbiorcze; ich różnice pokazują liczby

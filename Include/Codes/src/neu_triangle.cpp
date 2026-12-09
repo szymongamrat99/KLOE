@@ -14,6 +14,26 @@ int neu_triangle(Double_t *TrcSumFinal, Double_t *vtxSigmaFinal, Double_t Clu5Ve
 {
   if (photonCount != 4 && photonCount != 6)
     return int(ErrorHandling::ErrorCodes::INVALID_PHOTON_NUMBER);
+  const auto invalid = [&](ErrorHandling::ErrorCodes error, const char *message)
+  {
+    LOG_EVENT(logger, error, message, ErrorHandling::LogFiles::LogType::ERROR);
+    return static_cast<Int_t>(error);
+  };
+  if (!TrcSumFinal || !vtxSigmaFinal || !Clu5Vec || !ip || !Phi4Mom || !Kne4Mom || !Kne4Vec || !trc)
+    return invalid(ErrorHandling::ErrorCodes::NULL_POINTER, "Missing triangle input");
+  for (Int_t i = 0; i < 4; ++i)
+    if (!std::isfinite(Kne4Mom[i]) || !std::isfinite(Phi4Mom[i]) || (i < 3 && !std::isfinite(ip[i])))
+      return invalid(ErrorHandling::ErrorCodes::NAN_VAL, "Non-finite triangle kinematics");
+  if (!std::isfinite(PhysicsConstants::cVel) || PhysicsConstants::cVel <= 0.)
+    return invalid(ErrorHandling::ErrorCodes::DENOM_EQ_ZERO, "Invalid speed of light");
+  for (Int_t i = 0; i < photonCount; ++i)
+  {
+    for (Int_t j = 0; j < 5; ++j)
+      if (!std::isfinite(Clu5Vec[i][j]))
+        return invalid(ErrorHandling::ErrorCodes::NAN_VAL, "Non-finite triangle cluster");
+    if (Clu5Vec[i][4] <= 0.)
+      return invalid(ErrorHandling::ErrorCodes::RANGE, "Non-positive triangle cluster energy");
+  }
   Double_t KneTotMom = 0., BetaK, CosPkD[6], DTot[6];
   Double_t A, B[6], C[6], Delta[6], lK[6][2], lGamma[6][2], lGammaFinal[6], trctmp[6][2];
 
@@ -25,6 +45,8 @@ int neu_triangle(Double_t *TrcSumFinal, Double_t *vtxSigmaFinal, Double_t Clu5Ve
   vtxSigma = 0.;
 
   KneTotMom = pK.Mag();
+  if (!std::isfinite(KneTotMom) || Kne4Mom[3] <= 0. || KneTotMom <= 0. || KneTotMom >= Kne4Mom[3])
+    return invalid(ErrorHandling::ErrorCodes::DENOM_EQ_ZERO, "Invalid triangle kaon velocity");
   BetaK = KneTotMom / Kne4Mom[3];
 
   A = (1 - std::pow(BetaK, 2)) / std::pow(BetaK, 2);
@@ -37,6 +59,10 @@ int neu_triangle(Double_t *TrcSumFinal, Double_t *vtxSigmaFinal, Double_t Clu5Ve
     }
 
     DTot[i] = D[i].Mag();
+    if (!std::isfinite(DTot[i]))
+      return invalid(ErrorHandling::ErrorCodes::NAN_VAL, "Invalid triangle cluster distance");
+    if (DTot[i] == 0.)
+      return invalid(ErrorHandling::ErrorCodes::DENOM_EQ_ZERO, "Triangle cluster coincides with IP");
 
     CosPkD[i] = (D[i].Dot(pK)) / (DTot[i] * KneTotMom);
 
@@ -44,6 +70,8 @@ int neu_triangle(Double_t *TrcSumFinal, Double_t *vtxSigmaFinal, Double_t Clu5Ve
     C[i] = std::pow(PhysicsConstants::cVel * Clu5Vec[i][3], 2) - std::pow(DTot[i], 2);
 
     Delta[i] = std::pow(B[i], 2) - 4 * A * C[i];
+    if (!std::isfinite(Delta[i]) || !std::isfinite(A))
+      return invalid(ErrorHandling::ErrorCodes::NAN_VAL, "Non-finite triangle equation");
 
     try
     {
@@ -98,6 +126,8 @@ int neu_triangle(Double_t *TrcSumFinal, Double_t *vtxSigmaFinal, Double_t Clu5Ve
     }
   }
 
+  if (!std::isfinite(EneTot) || EneTot <= 0.)
+    return invalid(ErrorHandling::ErrorCodes::DENOM_EQ_ZERO, "Invalid triangle total energy");
   for (Int_t j = 0; j < 3; j++)
     NeuVtxAvg[j] = NeuVtxAvg[j] / EneTot;
 
@@ -111,6 +141,10 @@ int neu_triangle(Double_t *TrcSumFinal, Double_t *vtxSigmaFinal, Double_t Clu5Ve
     lGammaFinal[i] = std::sqrt(std::pow(Clu5Vec[i][0] - NeuVtxAvg[0], 2) +
                           std::pow(Clu5Vec[i][1] - NeuVtxAvg[1], 2) +
                           std::pow(Clu5Vec[i][2] - NeuVtxAvg[2], 2));
+    if (!std::isfinite(lGammaFinal[i]))
+      return invalid(ErrorHandling::ErrorCodes::NAN_VAL, "Invalid triangle photon distance");
+    if (lGammaFinal[i] == 0.)
+      return invalid(ErrorHandling::ErrorCodes::DENOM_EQ_ZERO, "Triangle vertex coincides with cluster");
     trc[i] = Clu5Vec[i][3] - NeuVtxAvg[3] - (lGammaFinal[i] / PhysicsConstants::cVel);
 
     vtxSigma += Clu5Vec[i][4] * std::sqrt(std::pow(NeuVtxTrueClu[i][0] - NeuVtxAvg[0], 2) + std::pow(NeuVtxTrueClu[i][1] - NeuVtxAvg[1], 2) + std::pow(NeuVtxTrueClu[i][2] - NeuVtxAvg[2], 2)) / EneTot;
@@ -124,6 +158,10 @@ int neu_triangle(Double_t *TrcSumFinal, Double_t *vtxSigmaFinal, Double_t Clu5Ve
   for (Int_t i = 0; i < photonCount; i++)
     TrcSum += trc[i];
 
+  if (!std::isfinite(TrcSum) || !std::isfinite(vtxSigma) ||
+      !std::isfinite(NeuVtxAvg[0]) || !std::isfinite(NeuVtxAvg[1]) ||
+      !std::isfinite(NeuVtxAvg[2]) || !std::isfinite(NeuVtxAvg[3]))
+    return invalid(ErrorHandling::ErrorCodes::NAN_VAL, "Non-finite triangle result");
   *TrcSumFinal = TrcSum;
   *vtxSigmaFinal = vtxSigma;
 

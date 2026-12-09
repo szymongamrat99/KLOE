@@ -181,6 +181,7 @@ namespace KLOE
     ErrorHandling::ErrorLogs &_logger;
 
     ErrorHandling::ErrorCodes _err_code = ErrorHandling::ErrorCodes::NO_ERROR;
+    ErrorHandling::ErrorCodes _initializationError = ErrorHandling::ErrorCodes::NO_ERROR;
     Bool_t _lastFitConverged = false;
     ErrorHandling::ErrorCodes _lastFitError = ErrorHandling::ErrorCodes::NO_ERROR;
 

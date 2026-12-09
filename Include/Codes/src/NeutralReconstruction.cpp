@@ -384,6 +384,13 @@ namespace KLOE
     {
       Int_t ind = bestIndices[i] - 1;
 
+      const Double_t distance = std::hypot(std::hypot(cluster[0][ind] - KnerecSix.fourPos[0],
+                                                      cluster[1][ind] - KnerecSix.fourPos[1]),
+                                           cluster[2][ind] - KnerecSix.fourPos[2]);
+      if (!std::isfinite(distance))
+        return ErrorHandling::ErrorCodes::NAN_VAL;
+      if (distance == 0.)
+        return ErrorHandling::ErrorCodes::DENOM_EQ_ZERO;
       neutral_mom(cluster[0][ind],
                   cluster[1][ind],
                   cluster[2][ind],
@@ -578,6 +585,13 @@ namespace KLOE
     {
       Int_t ind = neu_clu_list[bestIndices[i]] - 1;
 
+      const Double_t distance = std::hypot(std::hypot(cluster[0][ind] - KnerecSix.fourPos[0],
+                                                      cluster[1][ind] - KnerecSix.fourPos[1]),
+                                           cluster[2][ind] - KnerecSix.fourPos[2]);
+      if (!std::isfinite(distance))
+        return ErrorHandling::ErrorCodes::NAN_VAL;
+      if (distance == 0.)
+        return ErrorHandling::ErrorCodes::DENOM_EQ_ZERO;
       neutral_mom(cluster[0][ind],
                   cluster[1][ind],
                   cluster[2][ind],

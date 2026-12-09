@@ -11,9 +11,13 @@ using namespace KLOE;
 // Definicja static const zmiennej
 const Int_t DataAccessWrapper::kMaxArraySize;
 
-DataAccessWrapper::DataAccessWrapper(TChain &chain, ErrorHandling::ErrorLogs &logger, Bool_t useTTreeReader)
+DataAccessWrapper::DataAccessWrapper(TChain &chain, ErrorHandling::ErrorLogs &logger,
+                                     Bool_t useTTreeReader, Bool_t readVertexQuality)
     : fChain(chain), fLogger(logger), fUseTTreeReader(useTTreeReader)
 {
+  if (readVertexQuality)
+    fVariableConfig.AddVariable("qualv", VariableConfig::VariableInfo("QuaLv", "QuaLv", "Int_t", true, "nv"));
+
   // Inicjalizacja map dla v1/v2 arrays (SetBranchAddress)
   for (const auto &key : fVariableConfig.GetAllKeys())
   {
@@ -372,7 +376,12 @@ Bool_t DataAccessWrapper::InitializeBranchAddress()
         // Tablice - ustaw branch address na C arrays dla obu wersji
         if (info->type == "Int_t")
         {
-          fChain.SetBranchAddress(branchNameV1.Data(), fIntArrays_v1[key].data());
+          const auto status = fChain.SetBranchAddress(branchNameV1.Data(), fIntArrays_v1[key].data());
+          if (key == "qualv" && status < 0)
+          {
+            std::cerr << "ERROR: Cannot read required vertex quality branch " << branchNameV1 << std::endl;
+            return false;
+          }
           fChain.SetBranchAddress(branchNameV2.Data(), fIntArrays_v1[key].data());
         }
         else if (info->type == "Float_t")
@@ -817,6 +826,7 @@ const std::vector<Int_t> &DataAccessWrapper::GetEclStream() const { return GetAr
 const std::vector<Int_t> &DataAccessWrapper::GetAssCl() const { return GetArrayValue<Int_t>("asscl"); }
 const std::vector<Int_t> &DataAccessWrapper::GetAssTr() const { return GetArrayValue<Int_t>("asstr"); }
 const std::vector<Int_t> &DataAccessWrapper::GetIv() const { return GetArrayValue<Int_t>("iv"); }
+const std::vector<Int_t> &DataAccessWrapper::GetQualv() const { return GetArrayValue<Int_t>("qualv"); }
 
 // Tablice Int_t
 const std::vector<Int_t> &DataAccessWrapper::GetVtxMC() const { return GetArrayValue<Int_t>("vtxmc"); }
