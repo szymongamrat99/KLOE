@@ -844,7 +844,7 @@ static int cp_fit_execute(TChain &chain, TString mode, bool check_corr, KLOE::pm
           }
         }
 
-        if (*mctruth == 6)
+        if (*mctruth == 6 || *mctruth == 9)
         {
           event.time_diff["Other"].push_back(baseKin.Dtboostlor);
         }

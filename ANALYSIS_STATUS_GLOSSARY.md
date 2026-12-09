@@ -51,6 +51,20 @@ starsze pola, nie są zastępstwem dla statusów etapów ani śladem wszystkich
 cięć. `has000`, `hasSemileptonic`, `hasKsPM` i pozostałe flagi `has*` są
 adnotacjami MC truth, nie decyzją o tagu.
 
+`has_ks_00` i `has_kl_00` zastępują `has00`: oznaczają odpowiednio rozpad
+pierwotnego KS lub KL z φ na dokładnie dwa π⁰, bez innych bezpośrednich
+produktów rozpadu. Obie flagi mogą być jednocześnie równe 1. Rozpad
+zregenerowanego KS nie jest tu liczony, tak jak w dotychczasowym `has00`.
+Dla danych obie flagi mają wartość 0.
+
+`mctruth == 9` oznacza φ→KS KL z rozpadami (π⁺π⁻)(π⁺π⁻π⁰), w obu
+przypisaniach do KS i KL, bez dodatkowych bezpośrednich produktów rozpadu
+kaonów. Kod 8 pozostaje zarezerwowany dla sumy MC w istniejących mapach.
+W dopasowaniu CP ten kanał pozostaje częścią tła `Other`, tak jak przed
+wydzieleniem. Sama klasyfikacja nie dodaje rekonstrukcji zmiennych generowanych
+dla tego kanału. Starszy `Subanalysis/GeneratedVars/src/split_channels.cpp`
+używa innej numeracji `mctruth`: jego kod 8 oznacza (π⁺π⁻)(π⁺π⁻).
+
 ## Kody błędów
 
 Pełną definicją jest `ErrorCodes` w [ErrorLogs.h](Include/Codes/inc/ErrorLogs.h).

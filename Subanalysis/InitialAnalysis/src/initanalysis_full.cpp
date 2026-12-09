@@ -221,7 +221,7 @@ int InitialAnalysis_full(TChain &chain, Controls::FileType &fileTypeOpt, ErrorHa
   Int_t mcflag = 0, mctruth = 0, NCLMIN = 4; // Assuming NCLMIN is 4, adjust as needed;
   std::vector<Int_t> neuclulist;
 
-  UInt_t mctruth_num[8] = {0, 0, 0, 0, 0, 0, 0, 0}; // Array to hold mctruth values
+  UInt_t mctruth_num[10] = {};
 
   // Progress bar
   boost::progress_display show_progress(dataAccess.GetEntries());
@@ -719,7 +719,8 @@ int InitialAnalysis_full(TChain &chain, Controls::FileType &fileTypeOpt, ErrorHa
           baseKin.other_flag,
           baseKin.isr_flag,
           baseKin.has_pm,
-          baseKin.has_00,
+          baseKin.has_ks_00,
+          baseKin.has_kl_00,
           baseKin.has_000,
           baseKin.has_semileptonic,
           baseKin.has_ks_pm,
@@ -2146,7 +2147,8 @@ int InitialAnalysis_full(TChain &chain, Controls::FileType &fileTypeOpt, ErrorHa
           {"otherFlag", baseKin.other_flag},
           {"isrFlag", baseKin.isr_flag},
           {"hasPM", baseKin.has_pm},
-          {"has00", baseKin.has_00},
+          {"has_ks_00", baseKin.has_ks_00},
+          {"has_kl_00", baseKin.has_kl_00},
           {"has000", baseKin.has_000},
           {"hasSemileptonic", baseKin.has_semileptonic},
           {"hasKsPM", baseKin.has_ks_pm},
@@ -2477,13 +2479,14 @@ int InitialAnalysis_full(TChain &chain, Controls::FileType &fileTypeOpt, ErrorHa
 
   for (Int_t i = 1; i <= 7; i++)
     std::cout << "Mctruth " << i << " count: " << KLOE::channEventCount[i] << std::endl;
+  std::cout << "Mctruth 9 count: " << KLOE::channEventCount[9] << std::endl;
 
   // Wyniki
   cutter.CutSummary();
 
-  std::map<ErrorHandling::ErrorCodes, int> physicsErrorCountsPerMctruth[8];
+  std::map<ErrorHandling::ErrorCodes, int> physicsErrorCountsPerMctruth[10];
 
-  for (int i = 0; i < 8; ++i)
+  for (int i = 0; i < 10; ++i)
   {
     physicsErrorCountsPerMctruth[i] = logger.getPhysicsErrorCountsForMctruth(i);
   };
@@ -2498,7 +2501,7 @@ int InitialAnalysis_full(TChain &chain, Controls::FileType &fileTypeOpt, ErrorHa
   return 0;
 }
 
-void MctruthCounter(Int_t mctruth, UInt_t mctruth_num[8])
+void MctruthCounter(Int_t mctruth, UInt_t mctruth_num[10])
 {
   switch (mctruth)
   {
@@ -2525,6 +2528,9 @@ void MctruthCounter(Int_t mctruth, UInt_t mctruth_num[8])
     break;
   case 7:
     mctruth_num[7]++;
+    break;
+  case 9:
+    mctruth_num[9]++;
     break;
   default:
     std::cerr << "Unknown mctruth value: " << mctruth << std::endl;

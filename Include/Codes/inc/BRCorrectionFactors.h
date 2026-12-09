@@ -79,12 +79,14 @@ namespace KLOE
       BRcorrectionFactors["Data"] = 1.0;         // No correction for data
       BRcorrectionFactors["MC sum"] = 1.0;       // No correction for MC sum, as it is a combination of other channels
       BRcorrectionFactors["pi+pi-pi+pi-"] = 1.0; // No correction for this channel, as it is not used in the fit
+      BRcorrectionFactors["pi+pi-pi+pi-pi0"] = 1.0; // Previously included in Other
 
       BRcorrectionFactors_err["Regeneration"] = 0.0;
       BRcorrectionFactors_err["Other"] = 0.0;
       BRcorrectionFactors_err["Data"] = 0.0;
       BRcorrectionFactors_err["MC sum"] = 0.0;
       BRcorrectionFactors_err["pi+pi-pi+pi-"] = 0.0;
+      BRcorrectionFactors_err["pi+pi-pi+pi-pi0"] = 0.0;
 
       // ---
       BranchingRatios["Signal"] = br_phi_kskl_pm00;

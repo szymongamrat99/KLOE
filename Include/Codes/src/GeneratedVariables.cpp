@@ -83,7 +83,8 @@ void GeneratedVariables::classifyChannel(
     Int_t &other_flag,
     Int_t &isr_flag,
     Int_t &has_pm,
-    Int_t &has_00,
+    Int_t &has_ks_00,
+    Int_t &has_kl_00,
     Int_t &has_000,
     Int_t &has_semileptonic,
     Int_t &has_ks_pm,
@@ -95,7 +96,8 @@ void GeneratedVariables::classifyChannel(
   semileptonic_flag = 0;
   other_flag = 0;
   has_pm = 0;
-  has_00 = 0;
+  has_ks_00 = 0;
+  has_kl_00 = 0;
   has_000 = 0;
   has_semileptonic = 0;
   has_ks_pm = 0;
@@ -319,6 +321,13 @@ void GeneratedVariables::classifyChannel(
                         muonpluskl + muonplusks == 0 &&
                         ((piminusks == 1 && piplusks == 1 && pipluskl == 1 && piminuskl == 1 && pi0kl == 0 && pi0ks == 0)));
 
+    Bool_t pipi_pipipi0_cond = (base_ksl && Ksgamma == 0 && Klgamma == 0 &&
+                                positronkl + positronks == 0 && electronkl + electronks == 0 &&
+                                muonminuskl + muonminusks == 0 && muonpluskl + muonplusks == 0 &&
+                                neutrinokl + neutrinoks == 0 &&
+                                piplusks == 1 && piminusks == 1 && pipluskl == 1 && piminuskl == 1 &&
+                                ((pi0ks == 1 && pi0kl == 0) || (pi0ks == 0 && pi0kl == 1)));
+
     Bool_t regen_cond = (pi0phi == 0 && piplusphi == 0 && piminusphi == 0 && otherphi == 0 && otherks == 0 && otherkl == 0 && 
                          Ksregen == 1 && Ks == 1 && Kl == 1 && Ksgamma == 0 && Klgamma == 0 && 
                          positronkl + positronks == 0 && electronkl + electronks == 0 && muonminuskl + muonminusks == 0 &&
@@ -415,6 +424,8 @@ void GeneratedVariables::classifyChannel(
       mctruth_int = 5; // semi
     else if (pipi_cond)
       mctruth_int = 7; // pipi
+    else if (pipi_pipipi0_cond)
+      mctruth_int = 9; // (pi+ pi-) (pi+ pi- pi0)
     else
       mctruth_int = 6; // Other background
 
@@ -586,7 +597,8 @@ void GeneratedVariables::classifyChannel(
       channelFlags |= KLOE::ChannelFlags::kLHasPM;
 
     has_pm = (channelFlags & KLOE::ChannelFlags::kHasPM) != 0;
-    has_00 = (channelFlags & KLOE::ChannelFlags::kHas00) != 0;
+    has_ks_00 = primary_ks_00_decay;
+    has_kl_00 = primary_kl_00_decay;
     has_000 = (channelFlags & KLOE::ChannelFlags::kHas000) != 0;
     has_semileptonic = (channelFlags & KLOE::ChannelFlags::kHasSemiLeptonic) != 0;
     has_ks_pm = (channelFlags & KLOE::ChannelFlags::kSHasPM) != 0;
@@ -614,7 +626,8 @@ void GeneratedVariables::classifyChannel(
     mctruth_int = 0; // Data event
 
     has_pm = false;
-    has_00 = false;
+    has_ks_00 = false;
+    has_kl_00 = false;
     has_000 = false;
     has_semileptonic = false;
     has_ks_pm = false;

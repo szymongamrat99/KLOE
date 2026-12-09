@@ -207,7 +207,7 @@ int InitialAnalysis_ks_pm_tag_3pi0(TChain &chain, Controls::FileType &fileTypeOp
   log_file_writer_lumi = "file_lumi_" + fileTypeStr + "_" + hypoCodeStr + "_" + smearingName + "_" + KLOE::channName.at(int(mctruthSignal)) + "_" + selectionCodeStr + ".log";
 
   Int_t mctruth = 0;
-  UInt_t mctruth_num[8] = {0, 0, 0, 0, 0, 0, 0, 0}; // Array to hold mctruth values
+  UInt_t mctruth_num[10] = {};
 
   // Progress bar
   boost::progress_display show_progress(dataAccess.GetEntries());
@@ -514,7 +514,8 @@ int InitialAnalysis_ks_pm_tag_3pi0(TChain &chain, Controls::FileType &fileTypeOp
     mctruthForCutStats = mctruth;
     const std::map<std::string, Int_t> truthFlags = {
       {"semileptonicFlag", baseKin.semileptonic_flag}, {"otherFlag", baseKin.other_flag},
-      {"isrFlag", baseKin.isr_flag}, {"hasPM", baseKin.has_pm}, {"has00", baseKin.has_00},
+      {"isrFlag", baseKin.isr_flag}, {"hasPM", baseKin.has_pm},
+      {"has_ks_00", baseKin.has_ks_00}, {"has_kl_00", baseKin.has_kl_00},
       {"has000", baseKin.has_000}, {"hasSemileptonic", baseKin.has_semileptonic},
       {"hasKsPM", baseKin.has_ks_pm}, {"hasKlPM", baseKin.has_kl_pm}};
     const auto countStage = [&](const std::string &stage)
@@ -1196,7 +1197,8 @@ int InitialAnalysis_ks_pm_tag_3pi0(TChain &chain, Controls::FileType &fileTypeOp
           {"otherFlag", baseKin.other_flag},
           {"isrFlag", baseKin.isr_flag},
           {"hasPM", baseKin.has_pm},
-          {"has00", baseKin.has_00},
+          {"has_ks_00", baseKin.has_ks_00},
+          {"has_kl_00", baseKin.has_kl_00},
           {"has000", baseKin.has_000},
           {"hasSemileptonic", baseKin.has_semileptonic},
           {"hasKsPM", baseKin.has_ks_pm},
@@ -1635,6 +1637,7 @@ int InitialAnalysis_ks_pm_tag_3pi0(TChain &chain, Controls::FileType &fileTypeOp
 
   for (Int_t i = 1; i <= 7; i++)
     std::cout << "Mctruth " << i << " count: " << KLOE::channEventCount[i] << std::endl;
+  std::cout << "Mctruth 9 count: " << KLOE::channEventCount[9] << std::endl;
 
   // Wyniki
   std::cout << "3pi0 flow (unweighted): read=" << readEvents
@@ -1643,9 +1646,9 @@ int InitialAnalysis_ks_pm_tag_3pi0(TChain &chain, Controls::FileType &fileTypeOp
             << " neutral tag cuts=" << neutralTagPassed << std::endl;
   cutter.CutSummary();
 
-  std::map<ErrorHandling::ErrorCodes, int> physicsErrorCountsPerMctruth[8];
+  std::map<ErrorHandling::ErrorCodes, int> physicsErrorCountsPerMctruth[10];
 
-  for (int i = 0; i < 8; ++i)
+  for (int i = 0; i < 10; ++i)
   {
     physicsErrorCountsPerMctruth[i] = logger.getPhysicsErrorCountsForMctruth(i);
   };

@@ -37,6 +37,8 @@ struct RegenerationFixture
   std::vector<std::vector<Double_t>> tracks, photons, clusters;
   std::vector<Int_t> good;
   Int_t muPlus = 0, muMinus = 0;
+  Int_t hasKs00 = -1, hasKl00 = -1;
+  Int_t otherFlag = -1;
   RegenerationTruth result;
 
   void reverseParticles()
@@ -61,13 +63,13 @@ struct RegenerationFixture
                              ip, neutral, charged, tracks, 4, photons, curv, phi, cot, good, clusters,
                              muPlus, muMinus, kine.data(), parents.data(), result);
   }
-  Int_t classify()
+  Int_t classify(UInt_t mcflag = 1)
   {
-    Int_t truth = 0, semi = 0, other = 0, isr = 0, hasPm = 0, has00 = 0, has000 = 0,
+    Int_t truth = 0, semi = 0, isr = 0, hasPm = 0, has000 = 0,
           hasSemi = 0, hasKs = 0, hasKl = 0;
     generated.classifyChannel(logger, pid.size(), mother.size(), pid.data(), vertices.data(),
-                              mother.data(), kine.data(), parents.data(), 1, truth, semi, other,
-                              isr, hasPm, has00, has000, hasSemi, hasKs, hasKl);
+                              mother.data(), kine.data(), parents.data(), mcflag, truth, semi, otherFlag,
+                              isr, hasPm, hasKs00, hasKl00, has000, hasSemi, hasKs, hasKl);
     return truth;
   }
 };
@@ -156,6 +158,94 @@ BOOST_AUTO_TEST_CASE(signal_generation_still_uses_existing_ks_kl_convention)
   BOOST_CHECK_EQUAL(f.tracks[0][0], 30.);
   BOOST_CHECK_EQUAL(f.tracks[1][0], -30.);
   BOOST_CHECK_EQUAL(f.photons.size(), 4);
+}
+
+BOOST_AUTO_TEST_CASE(primary_kaon_two_pi0_flags_are_separate)
+{
+  RegenerationFixture f;
+  f.pid.erase(f.pid.begin() + 2);
+  f.vertices.erase(f.vertices.begin() + 2);
+  f.kine.erase(f.kine.begin() + 2);
+  f.mother[3] = 10;
+  f.parents[3] = 102;
+
+  BOOST_CHECK_EQUAL(f.classify(), 1);
+  BOOST_CHECK_EQUAL(f.hasKs00, 0);
+  BOOST_CHECK_EQUAL(f.hasKl00, 1);
+
+  f.mother[2] = 10; f.parents[2] = 102;
+  f.mother[3] = 16; f.parents[3] = 101;
+  BOOST_CHECK_EQUAL(f.classify(), 1);
+  BOOST_CHECK_EQUAL(f.hasKs00, 1);
+  BOOST_CHECK_EQUAL(f.hasKl00, 0);
+
+  f.pid[2] = f.pid[3] = 7;
+  f.classify();
+  BOOST_CHECK_EQUAL(f.hasKs00, 1);
+  BOOST_CHECK_EQUAL(f.hasKl00, 1);
+
+  f.pid.push_back(1);
+  f.vertices.push_back(4);
+  f.kine.push_back(112);
+  f.classify();
+  BOOST_CHECK_EQUAL(f.hasKs00, 0);
+  BOOST_CHECK_EQUAL(f.hasKl00, 1);
+
+  f.classify(0);
+  BOOST_CHECK_EQUAL(f.hasKs00, 0);
+  BOOST_CHECK_EQUAL(f.hasKl00, 0);
+
+  RegenerationFixture regenerated;
+  BOOST_CHECK_EQUAL(regenerated.classify(), 2);
+  BOOST_CHECK_EQUAL(regenerated.hasKs00, 0);
+  BOOST_CHECK_EQUAL(regenerated.hasKl00, 0);
+  regenerated.chargedIsRegenerated();
+  BOOST_CHECK_EQUAL(regenerated.classify(), 2);
+  BOOST_CHECK_EQUAL(regenerated.hasKs00, 1);
+  BOOST_CHECK_EQUAL(regenerated.hasKl00, 0);
+}
+
+BOOST_AUTO_TEST_CASE(four_charged_pions_and_pi0_have_a_distinct_truth_code)
+{
+  RegenerationFixture f;
+  f.pid = {16, 10, 8, 9, 8, 9, 7, 1, 1};
+  f.vertices = {1, 1, 2, 2, 3, 3, 3, 4, 4};
+  f.mother = {50, 16, 10, 7};
+  f.kine = {101, 102, 103, 104, 105, 106, 107, 108, 109};
+  f.parents = {0, 101, 102, 107};
+
+  BOOST_CHECK_EQUAL(f.classify(), 9);
+  BOOST_CHECK_EQUAL(f.otherFlag, 6);
+  f.vertices[6] = 2;
+  BOOST_CHECK_EQUAL(f.classify(), 9);
+  BOOST_CHECK_EQUAL(f.otherFlag, 6);
+
+  f.pid.push_back(1);
+  f.vertices.push_back(2);
+  f.kine.push_back(110);
+  BOOST_CHECK_EQUAL(f.classify(), 6);
+  f.pid.pop_back(); f.vertices.pop_back(); f.kine.pop_back();
+  f.pid.push_back(4);
+  f.vertices.push_back(2);
+  f.kine.push_back(110);
+  BOOST_CHECK_EQUAL(f.classify(), 6);
+  f.pid.pop_back(); f.vertices.pop_back(); f.kine.pop_back();
+
+  f.vertices[4] = 2;
+  BOOST_CHECK_EQUAL(f.classify(), 6);
+  f.vertices[4] = 3;
+  f.pid.resize(6); f.vertices.resize(6); f.kine.resize(6);
+  BOOST_CHECK_EQUAL(f.classify(), 7);
+  BOOST_CHECK_EQUAL(f.classify(0), 0);
+
+  BOOST_CHECK_EQUAL(KLOE::channName.at(8), "MC sum");
+  const auto savedCounts = KLOE::channEventCount;
+  for (auto &entry : KLOE::channEventCount)
+    entry.second = 0;
+  KLOE::channEventCount[8] = 5;
+  KLOE::channEventCount[9] = 1;
+  BOOST_CHECK_EQUAL(KLOE::TotalCountMC(), 1);
+  KLOE::channEventCount = savedCounts;
 }
 
 BOOST_AUTO_TEST_CASE(regeneration_is_written_before_preselection_and_after_tag)
@@ -260,9 +350,21 @@ BOOST_AUTO_TEST_CASE(regeneration_is_written_before_preselection_and_after_tag)
       energy = (PhysicsConstants::mK0 - 17.2374) / mass;
     floats["bpx"][0] = 10.; floats["bpy"][0] = 5.; floats["bpz"][0] = 5.;
     floats["broots"][0] = 1020.;
+    ints["vtxmc"][3] = ints["vtxmc"][4] = 4;
+    ints["vtxmc"][5] = ints["vtxmc"][6] = 3;
     ints["nev"][0] = 1; ints["nclu"][0] = 4;
     tree.Fill();
+    copy(f.vertices, ints["vtxmc"]);
     ints["nev"][0] = 2; ints["nclu"][0] = 6;
+    tree.Fill();
+    const std::vector<Int_t> pipiPi0Pid{16, 10, 8, 9, 8, 9, 7};
+    const std::vector<Int_t> pipiPi0Vertices{1, 1, 3, 3, 4, 4, 4};
+    const std::vector<Int_t> pipiPi0Kine{101, 102, 104, 105, 106, 107, 108};
+    copy(pipiPi0Pid, ints["pidmc"]); copy(pipiPi0Vertices, ints["vtxmc"]);
+    copy(pipiPi0Kine, ints["kine"]);
+    ints["mother"][3] = 10; ints["kinmom"][3] = 102;
+    ints["ntmc"][0] = pipiPi0Pid.size();
+    ints["nev"][0] = 3;
     tree.Fill();
     tree.Write();
   }
@@ -279,12 +381,18 @@ BOOST_AUTO_TEST_CASE(regeneration_is_written_before_preselection_and_after_tag)
   {
     auto *tree = dynamic_cast<TTree *>(file.Get(name));
     BOOST_REQUIRE_MESSAGE(tree, name);
-    BOOST_REQUIRE_EQUAL(tree->GetEntries(), std::string(name) == "BeforePreselection" ? 2 : 1);
-    Int_t truth = 0, status = 0, chargedOrigin = 0, neutralOrigin = 0, times = 0, error = -1;
+    BOOST_REQUIRE_EQUAL(tree->GetEntries(), std::string(name) == "BeforePreselection" ? 3 : 2);
+    Int_t truth = 0, status = 0, chargedOrigin = 0, neutralOrigin = 0, times = 0, error = -1,
+          hasKs00 = -1, hasKl00 = -1;
     Double_t physical = 0., parent = 0., regenerated = 0., proxy = 0.;
     std::vector<Double_t> *charged = nullptr, *neutral = nullptr, *kl = nullptr, *photons = nullptr, *track = nullptr;
     tree->SetBranchAddress("mctruth", &truth);
     tree->SetBranchAddress("generatedErrorCode", &error);
+    BOOST_REQUIRE(tree->GetBranch("has_ks_00"));
+    BOOST_REQUIRE(tree->GetBranch("has_kl_00"));
+    BOOST_CHECK(!tree->GetBranch("has00"));
+    tree->SetBranchAddress("has_ks_00", &hasKs00);
+    tree->SetBranchAddress("has_kl_00", &hasKl00);
     tree->SetBranchAddress("regenerationTruthStatus", &status);
     tree->SetBranchAddress("regenerationChargedOrigin", &chargedOrigin);
     tree->SetBranchAddress("regenerationNeutralOrigin", &neutralOrigin);
@@ -299,14 +407,31 @@ BOOST_AUTO_TEST_CASE(regeneration_is_written_before_preselection_and_after_tag)
     for (Long64_t i = 0; i < tree->GetEntries(); ++i)
     {
       tree->GetEntry(i);
+      if (truth == 9)
+      {
+        BOOST_CHECK_EQUAL(error, 0);
+        BOOST_CHECK_EQUAL(status, 0);
+        BOOST_CHECK_EQUAL(hasKs00, 0);
+        BOOST_CHECK_EQUAL(hasKl00, 0);
+        continue;
+      }
+      const bool primaryNeutral = std::string(name) == "BeforePreselection" && i == 0;
       BOOST_CHECK_EQUAL(truth, 2); BOOST_CHECK_EQUAL(error, 0); BOOST_CHECK_EQUAL(status, 1);
-      BOOST_CHECK_EQUAL(chargedOrigin, 1); BOOST_CHECK_EQUAL(neutralOrigin, 2); BOOST_CHECK_EQUAL(times, 1);
+      BOOST_CHECK_EQUAL(hasKs00, primaryNeutral ? 1 : 0); BOOST_CHECK_EQUAL(hasKl00, 0);
+      BOOST_CHECK_EQUAL(chargedOrigin, primaryNeutral ? 2 : 1);
+      BOOST_CHECK_EQUAL(neutralOrigin, primaryNeutral ? 1 : 2); BOOST_CHECK_EQUAL(times, 1);
       BOOST_REQUIRE(charged); BOOST_REQUIRE(neutral); BOOST_REQUIRE(kl); BOOST_REQUIRE(photons); BOOST_REQUIRE(track);
-      BOOST_CHECK_EQUAL(charged->at(0), -110.); BOOST_CHECK_EQUAL(neutral->at(0), 80.);
+      BOOST_CHECK_EQUAL(charged->at(0), primaryNeutral ? 80. : -110.);
+      BOOST_CHECK_EQUAL(neutral->at(0), primaryNeutral ? -110. : 80.);
       BOOST_CHECK_EQUAL(kl->at(0), 100.); BOOST_CHECK_EQUAL(track->at(0), 30.);
       BOOST_CHECK_EQUAL(photons->size(), 16);
-      BOOST_CHECK_CLOSE(physical, parent + regenerated, 1e-8);
-      BOOST_CHECK_GT(proxy, physical);
+      if (primaryNeutral)
+        BOOST_CHECK_CLOSE(proxy, physical, 1e-8);
+      else
+      {
+        BOOST_CHECK_CLOSE(physical, parent + regenerated, 1e-8);
+        BOOST_CHECK_GT(proxy, physical);
+      }
     }
     tree->ResetBranchAddresses();
   }

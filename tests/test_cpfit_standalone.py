@@ -69,6 +69,7 @@ class CPFitStandaloneTest(unittest.TestCase):
         nominal = self.run_fit(self.config, files=2)
         self.assertEqual(nominal["channels"]["Data"]["selected"], 1680)
         self.assertEqual(nominal["channels"]["Signal"]["selected"], 1120)
+        self.assertEqual(nominal["channels"]["Other"]["selected"], 112)
         self.assertEqual(nominal["channels"]["MC sum"]["selected"], 1680)
         self.assertGreater(nominal["physicsConstants"]["mK0"], 490)
         config = copy.deepcopy(self.config)
