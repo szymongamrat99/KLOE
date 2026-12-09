@@ -64,6 +64,48 @@ export ANALYSIS_CONFIG_FILE=analysis_config.json
 
 This rebuilds the project (Release) and runs `./bin/KLSPM00 <file_list.txt>` from the `build/` directory. `<file_list.txt>` lists the input ROOT files for the `TChain`.
 
+### Initial analysis: KS charged tag and KL charged signal
+
+Set `ANALYSIS_CONFIG_FILE=analysis_config_MC_ks_pm_tag.json`, enable
+`flags.initialAnalysisExec.flag`, and select **4** in the initial-analysis
+menu. The active hypothesis must be `TAG_KS_PM`. Use
+`DOUBLE_PICH_KL_CONTROL_SAMPLE_TAG` for the tag sample or
+`DOUBLE_PICH_KL_CONTROL_SAMPLE_SIGNAL_FINAL_AFTER_TAG` for the additional KL
+selection. Both use the separately configured KS tag cuts; only the second
+applies the signal cuts. The supplied mass windows (±2.427 MeV for each
+kaon) are provisional, copied from an existing charged-mass cut, not
+validated for this control sample.
+
+The flow collects neutral clusters with energy >= 20 MeV without requiring
+any minimum number. `chargedVtxList` contains one-based vertex indices with
+`QuaLv = ±1` and exactly two oppositely signed nonzero-curvature tracks; the
+input `QuaLv` branch is required. The tag requires at least one such vertex,
+reconstructs KS at the smallest 3D distance from the interaction point, and
+applies KS-only tag cuts. There is no absolute KS distance limit. After the
+tag, KL is reconstructed from the remaining listed vertices, selecting the
+mass closest to the neutral-kaon mass. The full selection requires at least
+two listed vertices, a KL candidate and the signal cuts. In tag mode KL is
+attempted when possible but cannot reject the event. `signalOnly` is an
+independent, explicitly enabled MC-truth filter.
+
+Boost, IP, Qmiss and the optional PM kinematic fit are evaluated separately
+for KS and KL. Fit failures do not themselves reject events; a cut on an
+unavailable result fails. Supported tag cuts are `InvMassKch`, `QmissKS`,
+and `Chi2PMKSKinFit`. Signal cuts additionally support `InvMassKch2`,
+`QmissKL`, and `Chi2PMKLKinFit`. The example enables `chargedKinFit` and
+`kaonProperTimes`; smearing is not supported. The PM fit uses legacy track,
+vertex and Bhabha uncertainties and needs physics validation. Qmiss follows
+the repository convention `sqrt(Emiss² + |Pmiss|²)`.
+
+The selected `h1` tree stores separate KS/KL candidates, fits and stage
+statuses. Times are in units of τS; rec/boost times use `ipKS`, fit times use
+`ipPMFitKS`, and `deltaTime*` is KL minus KS. Only same-variant rec/rec,
+boost/boost and fit/fit differences are provided. With MC classification,
+truth flags are annotations, and `Kchmc`/`Knemc` represent KS/KL for
+`mctruth == 7`. Optional `BeforePreselection`, `BeforeTagCuts` and
+`BeforeSignalCuts` snapshots and the unweighted `EventCounts` tree document
+the flow; see [ANALYSIS_STATUS_GLOSSARY.md](ANALYSIS_STATUS_GLOSSARY.md).
+
 ### Initial analysis: 3pi0 tag
 
 For the full initial-analysis flow with a neutral 3pi0 tag, select
@@ -73,7 +115,8 @@ For this example, set `ANALYSIS_CONFIG_FILE=analysis_config_MC_3pi0.json`;
 the filename is resolved under `KLOE_PROPERTIES_PATH`.
 With `flags.initialAnalysisExec.flag` set to `true`, choose **2** in the
 initial-analysis menu to run the 3pi0-tag flow. Option **1** always runs
-`initanalysis_full`, and **3** exits. The 3pi0 option requires `TAG_3PI0`
+`initanalysis_full`, **3** exits, and **4** runs the KS charged-tag flow.
+The 3pi0 option requires `TAG_3PI0`
 as the active hypothesis; it does not change the configuration automatically.
 The job-list route opens the same menu.
 Set `cutLimits` in the active `KLOE_PROPERTIES_PATH/paths-extensions.json` to

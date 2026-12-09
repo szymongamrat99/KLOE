@@ -2,6 +2,26 @@
   "analysisCode": 4,
   "analysisDescription": "This analysis applies cuts for the KS->pi+pi- decay and tag KL->3pi0 control sample",
   "listOfCuts": {
+    "DOUBLE_PICH_KL_CONTROL_SAMPLE_TAG": [
+      {
+        "order": 0,
+        "cutDescription": "KS -> pi+pi- invariant mass (provisional)",
+        "cutId": "InvMassKch",
+        "cutType": "T",
+        "cutValue": 2.427,
+        "cutCondition": "<="
+      }
+    ],
+    "DOUBLE_PICH_KL_CONTROL_SAMPLE_SIGNAL_FINAL_AFTER_TAG": [
+      {
+        "order": 0,
+        "cutDescription": "KL -> pi+pi- invariant mass (provisional)",
+        "cutId": "InvMassKch2",
+        "cutType": "T",
+        "cutValue": 2.427,
+        "cutCondition": "<="
+      }
+    ],
     "THREE_PI0_CONTROL_SAMPLE_TAG": [
       {
         "order": 0,

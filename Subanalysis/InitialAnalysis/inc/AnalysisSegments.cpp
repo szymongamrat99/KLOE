@@ -185,10 +185,8 @@ ErrorHandling::ErrorCodes AnalysisSegments::GeneratedVariablesFetch(KLOE::KaonPr
 }
 
 // Neutral part preselection checks
-StageResult AnalysisSegments::NeutralPartPreselectionChecks(Int_t nPhotons, Double_t minEnergy)
+StageResult AnalysisSegments::CollectNeutralClusters(Double_t minEnergy)
 {
-  if (nPhotons <= 0)
-    return {StageStatus::ERROR, ErrorHandling::ErrorCodes::INVALID_PHOTON_NUMBER};
   if (!std::isfinite(minEnergy) || minEnergy < 0)
     return {StageStatus::ERROR, ErrorHandling::ErrorCodes::RANGE};
 
@@ -208,17 +206,27 @@ StageResult AnalysisSegments::NeutralPartPreselectionChecks(Int_t nPhotons, Doub
                                                     ntcl,
                                                     associations.data(),
                                                     energies.data(),
-                                                    nPhotons,
+                                                    0,
                                                     minEnergy,
                                                     _logger,
                                                     _baseKin.neutralCluList);
 
-  if (error == ErrorHandling::ErrorCodes::NO_ERROR)
-    return {StageStatus::PASSED, error};
-  if (error == ErrorHandling::ErrorCodes::LESS_THAN_FOUR_NEUTRAL_CLUSTERS ||
-      error == ErrorHandling::ErrorCodes::LESS_THAN_SIX_NEUTRAL_CLUSTERS)
-    return {StageStatus::FAILED, error};
-  return {StageStatus::ERROR, error};
+  return {error == ErrorHandling::ErrorCodes::NO_ERROR ? StageStatus::PASSED : StageStatus::ERROR, error};
+}
+
+StageResult AnalysisSegments::NeutralPartPreselectionChecks(Int_t nPhotons, Double_t minEnergy)
+{
+  if (nPhotons <= 0)
+    return {StageStatus::ERROR, ErrorHandling::ErrorCodes::INVALID_PHOTON_NUMBER};
+  const auto collection = CollectNeutralClusters(minEnergy);
+  if (collection.status != StageStatus::PASSED)
+    return collection;
+  if (_baseKin.neutralCluList.size() >= static_cast<size_t>(nPhotons))
+    return {StageStatus::PASSED, ErrorHandling::ErrorCodes::NO_ERROR};
+  const auto error = nPhotons == 4 ? ErrorHandling::ErrorCodes::LESS_THAN_FOUR_NEUTRAL_CLUSTERS :
+                     nPhotons == 6 ? ErrorHandling::ErrorCodes::LESS_THAN_SIX_NEUTRAL_CLUSTERS :
+                                     ErrorHandling::ErrorCodes::NOT_RECOGNIZED;
+  return {nPhotons == 4 || nPhotons == 6 ? StageStatus::FAILED : StageStatus::ERROR, error};
 }
 
 StageResult AnalysisSegments::ReconstructFourGamma(KLOE::TrilaterationReconstructionKinFit &fit)
@@ -574,6 +582,80 @@ StageResult AnalysisSegments::ChargedQmiss(const ChargedCandidate &candidate, co
     return chargedError(_logger, ErrorHandling::ErrorCodes::NAN_VAL, "Non-finite Qmiss");
   qmiss = value;
   return {StageStatus::PASSED, ErrorHandling::ErrorCodes::NO_ERROR};
+}
+
+ChargedFitResult AnalysisSegments::FitChargedPM(KLOE::PMKinFit &fit, const ChargedCandidate &candidate)
+{
+  ChargedFitResult result;
+  if (candidate.stage.status != StageStatus::PASSED)
+    return result;
+  if (candidate.indices.size() != 3 || candidate.indices[0] < 0 ||
+      !finitePrefix(candidate.kaon, 9) || !finitePrefix(candidate.tracks[0], 3) ||
+      !finitePrefix(candidate.tracks[1], 3) || !finitePrefix(_baseKin.bhabha_mom, 4) ||
+      !finitePrefix(_baseKin.bhabha_mom_err, 4) || !finitePrefix(_baseKin.bhabha_vtx, 3))
+  {
+    result.stage = chargedError(_logger, ErrorHandling::ErrorCodes::RANGE, "Invalid PM fit inputs");
+    return result;
+  }
+  const auto vertex = static_cast<size_t>(candidate.indices[0]);
+  const auto &cov1 = _dataAccess.GetVtxCov1();
+  const auto &cov4 = _dataAccess.GetVtxCov4();
+  const auto &cov6 = _dataAccess.GetVtxCov6();
+  if (vertex >= cov1.size() || vertex >= cov4.size() || vertex >= cov6.size() ||
+      !std::isfinite(cov1[vertex]) || !std::isfinite(cov4[vertex]) || !std::isfinite(cov6[vertex]) ||
+      cov1[vertex] <= 0. || cov4[vertex] <= 0. || cov6[vertex] <= 0.)
+  {
+    result.stage = chargedError(_logger, ErrorHandling::ErrorCodes::RANGE, "Invalid PM vertex covariance");
+    return result;
+  }
+  const std::vector<Double_t> vertexErrors = {std::sqrt(cov1[vertex]), std::sqrt(cov4[vertex]),
+                                               std::sqrt(cov6[vertex])};
+  const std::vector<Double_t> beamErrors = {
+      std::hypot(_dataAccess.GetBxErr(), _dataAccess.GetBlumx()),
+      _dataAccess.GetByErr(),
+      std::hypot(_dataAccess.GetBzErr(), _dataAccess.GetBlumz())};
+  if (!finitePrefix(beamErrors, 3) ||
+      std::any_of(beamErrors.begin(), beamErrors.end(), [](Double_t x) { return x <= 0.; }))
+  {
+    result.stage = chargedError(_logger, ErrorHandling::ErrorCodes::RANGE, "Invalid PM interaction point errors");
+    return result;
+  }
+  const std::vector<Double_t> tracks[2] = {
+      {candidate.tracks[0][0], candidate.tracks[0][1], candidate.tracks[0][2]},
+      {candidate.tracks[1][0], candidate.tracks[1][1], candidate.tracks[1][2]}};
+  const std::vector<Double_t> trackErrors[2] = {
+      {1.5 * 1.5 / 2., 1.5 * 1.5 / 2., 1.8 * 1.8 / 2.},
+      {1.5 * 1.5 / 2., 1.5 * 1.5 / 2., 1.8 * 1.8 / 2.}};
+  const std::vector<Double_t> position = {candidate.kaon[6], candidate.kaon[7], candidate.kaon[8]};
+  fit.SetParameters(tracks, trackErrors, position, vertexErrors, _baseKin.bhabha_mom,
+                    _baseKin.bhabha_mom_err, _baseKin.bhabha_vtx, beamErrors);
+  const auto error = fit.Reconstruct();
+  if (error != ErrorHandling::ErrorCodes::NO_ERROR)
+  {
+    result.stage = chargedError(_logger, error, "Charged PM fit failed");
+    return result;
+  }
+  fit.GetResults(result.parameters, result.errors, result.fittedParameters, result.fittedErrors,
+                 result.tracks, result.kaon, result.boost, result.ip, result.phi, result.chi2, result.pulls);
+  if (!std::isfinite(result.chi2) || !finitePrefix(result.kaon, 9) || !finitePrefix(result.boost, 9) ||
+      !finitePrefix(result.ip, 3) || !finitePrefix(result.tracks[0], 4) || !finitePrefix(result.tracks[1], 4) ||
+      !finitePrefix(result.parameters, result.parameters.size()) ||
+      !finitePrefix(result.fittedParameters, result.fittedParameters.size()) ||
+      !finitePrefix(result.fittedErrors, result.fittedErrors.size()))
+  {
+    result = ChargedFitResult{};
+    result.stage = chargedError(_logger, ErrorHandling::ErrorCodes::NAN_VAL, "Non-finite PM fit result");
+    return result;
+  }
+  result.stage = {StageStatus::PASSED, ErrorHandling::ErrorCodes::NO_ERROR};
+  if (!finitePrefix(result.pulls, result.pulls.size()))
+  {
+    result.pulls.clear();
+    result.pullsStage = chargedError(_logger, ErrorHandling::ErrorCodes::NAN_VAL, "Non-finite PM fit pulls");
+  }
+  else
+    result.pullsStage = {StageStatus::PASSED, ErrorHandling::ErrorCodes::NO_ERROR};
+  return result;
 }
 
 StageResult AnalysisSegments::ValidateSelectedClusters(const std::vector<Int_t> &indices)

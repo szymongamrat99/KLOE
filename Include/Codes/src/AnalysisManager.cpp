@@ -19,6 +19,7 @@ HypothesisCode JsonToHypothesisCode(const std::string& str) {
     if (str == "FOUR_PI")  return HypothesisCode::FOUR_PI;
     if (str == "THREE_PI0") return HypothesisCode::THREE_PI0;
     if (str == "TAG_3PI0") return HypothesisCode::TAG_3PI0;
+    if (str == "TAG_KS_PM") return HypothesisCode::TAG_KS_PM;
     if (str == "SEMILEPTONIC") return HypothesisCode::SEMILEPTONIC;
     
     std::cerr << "Unknown hypothesis." << std::endl;
@@ -32,6 +33,7 @@ std::string HypothesisCodeToString(HypothesisCode code) {
         case HypothesisCode::FOUR_PI: return "FOUR_PI";
         case HypothesisCode::THREE_PI0: return "THREE_PI0";
         case HypothesisCode::TAG_3PI0: return "TAG_3PI0";
+        case HypothesisCode::TAG_KS_PM: return "TAG_KS_PM";
         case HypothesisCode::SEMILEPTONIC: return "SEMILEPTONIC";
         default: return "UNKNOWN";
     }

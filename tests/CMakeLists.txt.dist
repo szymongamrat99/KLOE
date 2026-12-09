@@ -64,6 +64,15 @@ target_link_libraries(test_tag3pi0_flow PRIVATE
 )
 add_test(NAME test_tag3pi0_flow COMMAND test_tag3pi0_flow)
 
+add_executable(test_ks_pm_tag_flow test_ks_pm_tag_flow.cpp)
+target_compile_definitions(test_ks_pm_tag_flow PRIVATE BOOST_TEST_DYN_LINK)
+target_include_directories(test_ks_pm_tag_flow PRIVATE ../Include/Codes/inc)
+target_link_libraries(test_ks_pm_tag_flow PRIVATE
+  InitialAnalysis LibRec Boost::unit_test_framework Boost::system Boost::filesystem
+  CURL::libcurl ROOT::Core ROOT::RIO ROOT::Tree ROOT::Hist ROOT::Physics
+)
+add_test(NAME test_ks_pm_tag_flow COMMAND test_ks_pm_tag_flow)
+
 add_executable(test_initial_analysis_menu
   test_initial_analysis_menu.cpp
   ../Subanalysis/InitialAnalysis/app/initialanalysis_main.cpp

@@ -63,6 +63,7 @@ int InitAnalysis_main(TChain &chain, Controls::FileType &fileTypeOpt, KLOE::pm00
     {
     case Controls::InitialAnalysisMenu::INIT_ANALYSIS_FULL:
     case Controls::InitialAnalysisMenu::INIT_ANALYSIS_TAG_3PI0:
+    case Controls::InitialAnalysisMenu::INIT_ANALYSIS_TAG_KS_PM:
     {
       const auto hypothesis = KLOE::AnalysisConfig::getInstance().activeHypothesis;
       if (menuOpt == Controls::InitialAnalysisMenu::INIT_ANALYSIS_TAG_3PI0 &&
@@ -71,14 +72,27 @@ int InitAnalysis_main(TChain &chain, Controls::FileType &fileTypeOpt, KLOE::pm00
         std::cerr << "ERROR: Select TAG_3PI0 as the active hypothesis in the analysis configuration." << std::endl;
         break;
       }
+      if (menuOpt == Controls::InitialAnalysisMenu::INIT_ANALYSIS_TAG_KS_PM &&
+          hypothesis != KLOE::HypothesisCode::TAG_KS_PM)
+      {
+        std::cerr << "ERROR: Select TAG_KS_PM as the active hypothesis in the analysis configuration." << std::endl;
+        break;
+      }
       infoCode = ErrorHandling::InfoCodes::FUNC_EXECUTED;
       logger.getLog(infoCode, menuOpt == Controls::InitialAnalysisMenu::INIT_ANALYSIS_TAG_3PI0
-                                  ? "Initial analysis with 3pi0 tag" : "Full initial analysis");
+                                  ? "Initial analysis with 3pi0 tag"
+                                  : menuOpt == Controls::InitialAnalysisMenu::INIT_ANALYSIS_TAG_KS_PM
+                                        ? "Initial analysis with KS pi+pi- tag" : "Full initial analysis");
 
       Obj.startTimer();
       if (menuOpt == Controls::InitialAnalysisMenu::INIT_ANALYSIS_TAG_3PI0)
       {
         if (InitialAnalysis_ks_pm_tag_3pi0(chain, fileTypeOpt, logger, Obj, singleFile, jobNumber) != 0)
+          return 1;
+      }
+      else if (menuOpt == Controls::InitialAnalysisMenu::INIT_ANALYSIS_TAG_KS_PM)
+      {
+        if (InitialAnalysis_ks_pm_tag_kl_pm(chain, fileTypeOpt, logger, Obj, singleFile, jobNumber) != 0)
           return 1;
       }
       else

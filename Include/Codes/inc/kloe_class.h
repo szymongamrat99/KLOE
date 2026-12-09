@@ -645,6 +645,7 @@ namespace KLOE
           {"FOUR_PI", HypothesisCode::FOUR_PI},
           {"THREE_PI0", HypothesisCode::THREE_PI0},
           {"TAG_3PI0", HypothesisCode::TAG_3PI0},
+          {"TAG_KS_PM", HypothesisCode::TAG_KS_PM},
           {"SEMILEPTONIC", HypothesisCode::SEMILEPTONIC}};
 
       auto it = enumMap.find(str);
@@ -666,6 +667,7 @@ namespace KLOE
           {HypothesisCode::FOUR_PI, "FOUR_PI"},
           {HypothesisCode::THREE_PI0, "THREE_PI0"},
           {HypothesisCode::TAG_3PI0, "TAG_3PI0"},
+          {HypothesisCode::TAG_KS_PM, "TAG_KS_PM"},
           {HypothesisCode::SEMILEPTONIC, "SEMILEPTONIC"}};
 
       auto it = enumMap.find(code);

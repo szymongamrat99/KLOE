@@ -178,3 +178,38 @@ używa długości prostych odcinków między wierzchołkami i wygenerowanych pę
 KL oraz KS: `tLAB/τS = L E/(p c τS)`, `tproper/τS = L m/(p c τS)`.
 To estymata zakładająca prostoliniowy lot, a nie odczyt rzeczywistych czasów
 wierzchołków z generatora. Należy ją zweryfikować fizycznie na MC.
+
+## Tag KS→π⁺π⁻ i sygnał KL→π⁺π⁻
+
+Potok `InitialAnalysis_ks_pm_tag_kl_pm` używa tych samych kodów statusu co
+powyżej, ale osobnych nazw etapów: `neutralClusters`, `chargedInputs`,
+`tagPreselection`, `tagCuts`, `signalPreselection`, `signalCuts`, a dla obu
+stron `KSCandidate`/`KLCandidate`, `KSBoost`/`KLBoost`, `KSIP`/`KLIP`,
+`KSQmiss`/`KLQmiss`, `KSPMFit`/`KLPMFit` i `KSPMFitPulls`/`KLPMFitPulls`.
+Każda nazwa ma gałęzie `Status` i `Error`. Fit o statusie `ERROR` nie daje
+wyniku; kontrola pulli jest osobna. `signalCutsStatus` pozostaje `NOT_RUN`
+w trybie samego tagu.
+
+`h1` zawiera zdarzenia po tagu, a w trybie pełnej selekcji także po KL.
+`BeforePreselection`, jeśli włączone, zapisuje zdarzenia przed filtrem
+`signalOnly` i preselekcją tagu, z już obliczoną listą i statusem.
+`BeforeTagCuts` zapisuje zdarzenia z kandydatem KS przed jego cięciami.
+`BeforeSignalCuts` występuje tylko w trybie pełnej selekcji, po tagu i
+przed odrzuceniem przez preselekcję lub cięcia KL. W snapshotach status
+przyszłych cięć to `NOT_RUN`: nie są one zapisem decyzji każdego cięcia dla
+każdego zdarzenia.
+
+`EventCounts` zawiera nieważone liczniki według pliku wejściowego i
+kategorii Data, MC oraz, po klasyfikacji, `mctruth` i flag MC. Etapy obejmują
+`input`, `afterSignalOnly`, `tagPreselection`, `tagCandidate`, kolejne
+`tagCut/<cutId>`, `tagCuts`, `signalPreselection`, `signalCandidate`,
+`signalCut/<cutId>` i `selected`. Liczniki pojedynczych cięć oznaczają
+przejście całego prefiksu cięć, nie niezależną wydajność cięcia. Brak
+wiersza oznacza brak naliczeń w danym fragmencie.
+
+`chargedVtxList` jest jednoindeksowa i ogranicza wybór zarówno KS, jak i KL;
+`vtakenKS` i `vtakenKL` zachowują konwencję indeksów rekonstrukcji.
+Statusy czasów `KSRecTime`, `KSBoostTime`, `KSFitTime` i odpowiedniki KL
+warunkują użycie ich gałęzi `LAB` i `CM`. Niedostępne czasy i różnice mają
+wartość `-999`. Różnice odpowiadają KL minus KS, przy wspólnym `ipKS` dla
+wariantów rec/boost oraz `ipPMFitKS` dla fit/fit. Są wyrażone w τS, nie w ns.

@@ -8,6 +8,7 @@
 #include <signalKinFit.h>
 #include <threePi0KinFit.h>
 #include <trilaterationKinFit.h>
+#include <pmKinFit.h>
 
 #include <const.h>
 #include <cstddef>
@@ -50,6 +51,15 @@ struct ChargedCandidate
   std::vector<Double_t> tracks[2] = {std::vector<Double_t>(4, 0.), std::vector<Double_t>(4, 0.)};
   // Zero-based vertex and track indices.
   std::vector<Int_t> indices = std::vector<Int_t>(3, -1);
+};
+
+struct ChargedFitResult
+{
+  StageResult stage;
+  StageResult pullsStage;
+  std::vector<Double_t> parameters, errors, fittedParameters, fittedErrors;
+  std::vector<Double_t> tracks[2], kaon, boost, ip, phi, pulls;
+  Double_t chi2 = 0.;
 };
 
 enum class ChargedHypothesis
@@ -129,6 +139,7 @@ public:
                                                    RegenerationTruth &regeneration);
 
   StageResult NeutralPartPreselectionChecks(Int_t nPhotons, Double_t minEnergy);
+  StageResult CollectNeutralClusters(Double_t minEnergy);
   StageResult ReconstructFourGamma(KLOE::TrilaterationReconstructionKinFit &fit);
   StageResult ReconstructSixGamma(KLOE::NeutralReconstruction &reconstruction,
                                   KLOE::kaonNeutral &kaon,
@@ -152,6 +163,7 @@ public:
   // Qmiss is sqrt(Emiss^2 + |Pmiss|^2), as in initanalysis_full.
   StageResult ChargedQmiss(const ChargedCandidate &candidate, const StageResult &boost,
                            const std::vector<Double_t> &boosted, Double_t &qmiss);
+  ChargedFitResult FitChargedPM(KLOE::PMKinFit &fit, const ChargedCandidate &candidate);
 
   TriangleResult ReconstructTriangle(const StageResult &fourGamma,
                                     const StageResult &boost, const std::vector<Double_t> &boosted,
