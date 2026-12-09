@@ -600,7 +600,9 @@ ErrorHandling::ErrorCodes GeneratedVariables::FindNeutralCluster(
     Int_t nclu,
     Int_t ntcl,
     const Int_t *asscl,
-    Int_t NCLMIN,
+    const Float_t *enecl,
+    Int_t nPhotons,
+    Double_t minEnergy,
     ErrorHandling::ErrorLogs &logger,
     std::vector<Int_t> &neuclulist)
 {
@@ -617,19 +619,19 @@ ErrorHandling::ErrorCodes GeneratedVariables::FindNeutralCluster(
         break;
       }
     }
-    if (neuclu)
+    if (neuclu && enecl[i - 1] >= minEnergy) // Require energy >= minEnergy
     {
       ++neucluind;
       neuclulist.push_back(i);
     }
   }
-  if (neucluind < NCLMIN)
+  if (neucluind < nPhotons)
   {
     auto err = ErrorHandling::ErrorCodes::NOT_RECOGNIZED;
 
-    if (NCLMIN == 4)
+    if (nPhotons == 4)
       err = ErrorHandling::ErrorCodes::LESS_THAN_FOUR_NEUTRAL_CLUSTERS;
-    else if (NCLMIN == 6)
+    else if (nPhotons == 6)
       err = ErrorHandling::ErrorCodes::LESS_THAN_SIX_NEUTRAL_CLUSTERS;
 
     return err;

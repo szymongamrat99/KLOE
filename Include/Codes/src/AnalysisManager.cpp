@@ -18,6 +18,7 @@ HypothesisCode JsonToHypothesisCode(const std::string& str) {
     if (str == "OMEGAPI")  return HypothesisCode::OMEGAPI;
     if (str == "FOUR_PI")  return HypothesisCode::FOUR_PI;
     if (str == "THREE_PI0") return HypothesisCode::THREE_PI0;
+    if (str == "TAG_3PI0") return HypothesisCode::TAG_3PI0;
     if (str == "SEMILEPTONIC") return HypothesisCode::SEMILEPTONIC;
     
     std::cerr << "Unknown hypothesis." << std::endl;
@@ -30,6 +31,7 @@ std::string HypothesisCodeToString(HypothesisCode code) {
         case HypothesisCode::OMEGAPI: return "OMEGAPI";
         case HypothesisCode::FOUR_PI: return "FOUR_PI";
         case HypothesisCode::THREE_PI0: return "THREE_PI0";
+        case HypothesisCode::TAG_3PI0: return "TAG_3PI0";
         case HypothesisCode::SEMILEPTONIC: return "SEMILEPTONIC";
         default: return "UNKNOWN";
     }
@@ -41,6 +43,7 @@ SelectionCode JsonToSelectionCode(const std::string& str) {
     if (str == "NONE") return SelectionCode::NONE;
     if (str == "FINAL_SIGNAL")   return SelectionCode::FINAL_SIGNAL;
     if (str == "THREE_PI0_CONTROL_SAMPLE_TAG") return SelectionCode::THREE_PI0_CONTROL_SAMPLE_TAG;
+    if (str == "THREE_PI0_SIGNAL_SAMPLE_TAG_WITH_SIGNAL_SELECTION") return SelectionCode::THREE_PI0_SIGNAL_SAMPLE_TAG_WITH_SIGNAL_SELECTION;
     if (str == "SEMILEPTONIC_CONTROL_SAMPLE_TAG") return SelectionCode::SEMILEPTONIC_CONTROL_SAMPLE_TAG;
     if (str == "DOUBLE_PINE_CONTROL_SAMPLE_TAG") return SelectionCode::DOUBLE_PINE_CONTROL_SAMPLE_TAG;
     if (str == "DOUBLE_PINE_CONTROL_SAMPLE_SIGNAL_FINAL_AFTER_TAG") return SelectionCode::DOUBLE_PINE_CONTROL_SAMPLE_SIGNAL_FINAL_AFTER_TAG;
@@ -59,6 +62,7 @@ std::string SelectionCodeToString(SelectionCode code) {
         case SelectionCode::NONE: return "NONE";
         case SelectionCode::FINAL_SIGNAL: return "FINAL_SIGNAL";
         case SelectionCode::THREE_PI0_CONTROL_SAMPLE_TAG: return "THREE_PI0_CONTROL_SAMPLE_TAG";
+        case SelectionCode::THREE_PI0_SIGNAL_SAMPLE_TAG_WITH_SIGNAL_SELECTION: return "THREE_PI0_SIGNAL_SAMPLE_TAG_WITH_SIGNAL_SELECTION";
         case SelectionCode::SEMILEPTONIC_CONTROL_SAMPLE_TAG: return "SEMILEPTONIC_CONTROL_SAMPLE_TAG";
         case SelectionCode::DOUBLE_PINE_CONTROL_SAMPLE_TAG: return "DOUBLE_PINE_CONTROL_SAMPLE_TAG";
         case SelectionCode::DOUBLE_PINE_CONTROL_SAMPLE_SIGNAL_FINAL_AFTER_TAG: return "DOUBLE_PINE_CONTROL_SAMPLE_SIGNAL_FINAL_AFTER_TAG";
@@ -141,6 +145,7 @@ bool AnalysisConfig::LoadFromFile(const std::string& filename) {
                     config.modules.omegaKinFit = mod.value("omegaKinFit", false);
                     config.modules.pmKinFit = mod.value("chargedKinFit", false);
                     config.modules.neuKinFit = mod.value("neutralKinFit", false);
+                    config.modules.threePi0KinFit = mod.value("threePi0KinFit", false);
                     config.modules.triangleReconstruction = mod.value("triangleReconstruction", true);
                     config.modules.photonPairing = mod.value("photonPairing", true);
                     config.modules.kaonProperTimes = mod.value("kaonProperTimes", true);
@@ -163,6 +168,8 @@ bool AnalysisConfig::LoadFromFile(const std::string& filename) {
             output.saveIntermediateResults = out.value("saveIntermediateResults", false);
             output.saveDebugInfo = out.value("saveDebugInfo", false);
             output.saveMCTruthAlways = out.value("saveMCTruthAlways", true);
+            output.saveBeforePreselection = out.value("saveBeforePreselection", true);
+            output.saveBeforeCuts = out.value("saveBeforeCuts", true);
             output.verboseLevel = out.value("verboseLevel", 1);
         }
         
@@ -222,6 +229,7 @@ bool AnalysisConfig::ShouldRunModule(const std::string& moduleName) const {
     if (moduleName == "omegaKinFit")            return hypConfig.modules.omegaKinFit;
     if (moduleName == "chargedKinFit")          return hypConfig.modules.pmKinFit;
     if (moduleName == "neutralKinFit")          return hypConfig.modules.neuKinFit;
+    if (moduleName == "threePi0KinFit")          return hypConfig.modules.threePi0KinFit;
     if (moduleName == "triangleReconstruction")  return hypConfig.modules.triangleReconstruction;
     if (moduleName == "photonPairing")          return hypConfig.modules.photonPairing;
     if (moduleName == "kaonProperTimes")        return hypConfig.modules.kaonProperTimes;
@@ -235,7 +243,8 @@ bool AnalysisConfig::ShouldRunKinFit() const {
     const auto& hypConfig = GetActiveHypothesisConfig();
     return hypConfig.modules.trilaterationKinFit || 
            hypConfig.modules.signalKinFit || 
-           hypConfig.modules.omegaKinFit;
+           hypConfig.modules.omegaKinFit ||
+           hypConfig.modules.threePi0KinFit;
 }
 
 bool AnalysisConfig::ShouldSaveDetails() const {
@@ -277,6 +286,7 @@ void AnalysisConfig::PrintToScreen() const {
     std::cout << "   Omega KinFit:            " << (hypConfig.modules.omegaKinFit ? "true" : "false") << std::endl;
     std::cout << "   Charged KinFit:               " << (hypConfig.modules.pmKinFit ? "true" : "false") << std::endl;
     std::cout << "   Neutral KinFit:              " << (hypConfig.modules.neuKinFit ? "true" : "false") << std::endl;
+    std::cout << "   ThreePi0 KinFit:         " << (hypConfig.modules.threePi0KinFit ? "true" : "false") << std::endl;
     std::cout << "   Triangle Reconstruction: " << (hypConfig.modules.triangleReconstruction ? "true" : "false") << std::endl;
     std::cout << "   Photon Pairing:          " << (hypConfig.modules.photonPairing ? "true" : "false") << std::endl;
     std::cout << "   Kaon Proper Times:       " << (hypConfig.modules.kaonProperTimes ? "true" : "false") << std::endl;
@@ -287,6 +297,8 @@ void AnalysisConfig::PrintToScreen() const {
     std::cout << "Output:" << std::endl;
     std::cout << "   Save Pulls:          " << (output.savePulls ? "true" : "false") << std::endl;
     std::cout << "   Save MC Truth:       " << (output.saveMCTruthAlways ? "true" : "false") << std::endl;
+    std::cout << "   Save Before Preselection: " << (output.saveBeforePreselection ? "true" : "false") << std::endl;
+    std::cout << "   Save Before Cuts:         " << (output.saveBeforeCuts ? "true" : "false") << std::endl;
     std::cout << "   Verbose Level:       " << output.verboseLevel << std::endl;
     
     std::cout << "\n══════════════════════════════════════════════\n" << std::endl;
@@ -324,6 +336,7 @@ void AnalysisConfig::Print() const {
     currentConfiguration += "   Omega KinFit:            " + std::string(hypConfig.modules.omegaKinFit ? "true" : "false") + "\n";
     currentConfiguration += "   Charged KinFit:               " + std::string(hypConfig.modules.pmKinFit ? "true" : "false") + "\n";
     currentConfiguration += "   Neutral KinFit:         " + std::string(hypConfig.modules.neuKinFit ? "true" : "false") + "\n";
+    currentConfiguration += "   ThreePi0 KinFit:         " + std::string(hypConfig.modules.threePi0KinFit ? "true" : "false") + "\n";
     currentConfiguration += "   Triangle Reconstruction: " + std::string(hypConfig.modules.triangleReconstruction ? "true" : "false") + "\n";
     currentConfiguration += "   Photon Pairing:          " + std::string(hypConfig.modules.photonPairing ? "true" : "false") + "\n";
     currentConfiguration += "   Kaon Proper Times:       " + std::string(hypConfig.modules.kaonProperTimes ? "true" : "false") + "\n";
@@ -334,6 +347,8 @@ void AnalysisConfig::Print() const {
     currentConfiguration += "Output:\n";
     currentConfiguration += "   Save Pulls:          " + std::string(output.savePulls ? "true" : "false") + "\n";
     currentConfiguration += "   Save MC Truth:       " + std::string(output.saveMCTruthAlways ? "true" : "false") + "\n";
+    currentConfiguration += "   Save Before Preselection: " + std::string(output.saveBeforePreselection ? "true" : "false") + "\n";
+    currentConfiguration += "   Save Before Cuts:         " + std::string(output.saveBeforeCuts ? "true" : "false") + "\n";
     currentConfiguration += "   Verbose Level:       " + std::to_string(output.verboseLevel) + "\n";
 
     currentConfiguration += "\n══════════════════════════════════════════════\n\n";

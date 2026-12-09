@@ -7,12 +7,19 @@ using namespace std;
 
 int neu_triangle(Double_t *TrcSumFinal, Double_t *vtxSigmaFinal, Double_t Clu5Vec[4][5], Double_t *ip, Double_t *Phi4Mom, Double_t *Kne4Mom, Double_t *Kne4Vec, Double_t *trc, ErrorHandling::ErrorLogs &logger)
 {
-  Double_t KneTotMom = 0., BetaK, CosPkD[4], DTot[4];
-  Double_t A, B[4], C[4], Delta[4], lK[4][2], lGamma[4][2], lGammaFinal[4], trctmp[4][2], lKtrue[4];
+  return neu_triangle(TrcSumFinal, vtxSigmaFinal, Clu5Vec, ip, Phi4Mom, Kne4Mom, Kne4Vec, trc, logger, 4);
+}
 
-  Double_t NeuVtxTmp[4][2][4], NeuVtxTrueClu[4][4], NeuVtxAvg[4] = {0.}, EneTot = 0., TrcSum = 0., vtxSigma = 0.;
+int neu_triangle(Double_t *TrcSumFinal, Double_t *vtxSigmaFinal, Double_t Clu5Vec[][5], Double_t *ip, Double_t *Phi4Mom, Double_t *Kne4Mom, Double_t *Kne4Vec, Double_t *trc, ErrorHandling::ErrorLogs &logger, Int_t photonCount)
+{
+  if (photonCount != 4 && photonCount != 6)
+    return int(ErrorHandling::ErrorCodes::INVALID_PHOTON_NUMBER);
+  Double_t KneTotMom = 0., BetaK, CosPkD[6], DTot[6];
+  Double_t A, B[6], C[6], Delta[6], lK[6][2], lGamma[6][2], lGammaFinal[6], trctmp[6][2];
 
-  TVector3 D[4], pK(Kne4Mom[0], Kne4Mom[1], Kne4Mom[2]);
+  Double_t NeuVtxTmp[6][2][4], NeuVtxTrueClu[6][4], NeuVtxAvg[4] = {0.}, EneTot = 0., TrcSum = 0., vtxSigma = 0.;
+
+  TVector3 D[6], pK(Kne4Mom[0], Kne4Mom[1], Kne4Mom[2]);
 
   TrcSum = 0.;
   vtxSigma = 0.;
@@ -22,7 +29,7 @@ int neu_triangle(Double_t *TrcSumFinal, Double_t *vtxSigmaFinal, Double_t Clu5Ve
 
   A = (1 - std::pow(BetaK, 2)) / std::pow(BetaK, 2);
 
-  for (Int_t i = 0; i < 4; i++)
+  for (Int_t i = 0; i < photonCount; i++)
   {
     for (Int_t j = 0; j < 3; j++)
     {
@@ -99,7 +106,7 @@ int neu_triangle(Double_t *TrcSumFinal, Double_t *vtxSigmaFinal, Double_t Clu5Ve
                       std::pow(NeuVtxAvg[2] - ip[2], 2)) /
                  (BetaK * PhysicsConstants::cVel);
 
-  for (Int_t i = 0; i < 4; i++)
+  for (Int_t i = 0; i < photonCount; i++)
   {
     lGammaFinal[i] = std::sqrt(std::pow(Clu5Vec[i][0] - NeuVtxAvg[0], 2) +
                           std::pow(Clu5Vec[i][1] - NeuVtxAvg[1], 2) +
@@ -114,7 +121,8 @@ int neu_triangle(Double_t *TrcSumFinal, Double_t *vtxSigmaFinal, Double_t Clu5Ve
   Kne4Vec[2] = NeuVtxAvg[2];
   Kne4Vec[3] = NeuVtxAvg[3];
 
-  TrcSum = trc[0] + trc[1] + trc[2] + trc[3];
+  for (Int_t i = 0; i < photonCount; i++)
+    TrcSum += trc[i];
 
   *TrcSumFinal = TrcSum;
   *vtxSigmaFinal = vtxSigma;

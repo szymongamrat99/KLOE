@@ -98,8 +98,8 @@
       "ks_00": {
         "enabled": true,
         "correctionFile": "config/efficiency_purity_plots/k_00_correction_factors.root",
-        "correctionHistogram": "correction_factors/h1_distribution_rebinned",
-        "correctionSpline": "correction_factors/h1_spline3_0",
+        "correctionHistogram": "correction_factors/h0_distribution_rebinned",
+        "correctionSpline": "correction_factors/h0_spline3_0",
         "useCorrectionSpline": true,
         "ratioFile": "",
         "ratioSpline": ""
@@ -123,7 +123,7 @@
       "semileptonic": 0.9844
     },
     "regenerationNormalization": "regenerationBinFit",
-    "backgroundFitBins": "nonRegeneration",
+    "backgroundFitBins": "all",
     "backgroundFitNonNegativeCap": false,
     "divideWeightByBackgroundScale": false,
     "applyBackgroundScaleToMCSum": true,

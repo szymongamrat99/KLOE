@@ -58,11 +58,161 @@ Debug builds enable `-Wall -Wextra -Wpedantic -fsanitize=address,undefined` (see
 ### Single job
 
 ```bash
-export ANALYSIS_CONFIG_FILE=/path/to/analysis_config.json
+export ANALYSIS_CONFIG_FILE=analysis_config.json
 ./execute_analysis.sh <num_proc> <file_list.txt>
 ```
 
 This rebuilds the project (Release) and runs `./bin/KLSPM00 <file_list.txt>` from the `build/` directory. `<file_list.txt>` lists the input ROOT files for the `TChain`.
+
+### Initial analysis: 3pi0 tag
+
+For the full initial-analysis flow with a neutral 3pi0 tag, select
+`TAG_3PI0` and `THREE_PI0_CONTROL_SAMPLE_TAG`, as in
+[analysis_config_MC_3pi0.json](Subanalysis/Properties/analysis_config_MC_3pi0.json).
+For this example, set `ANALYSIS_CONFIG_FILE=analysis_config_MC_3pi0.json`;
+the filename is resolved under `KLOE_PROPERTIES_PATH`.
+With `flags.initialAnalysisExec.flag` set to `true`, choose **2** in the
+initial-analysis menu to run the 3pi0-tag flow. Option **1** always runs
+`initanalysis_full`, and **3** exits. The 3pi0 option requires `TAG_3PI0`
+as the active hypothesis; it does not change the configuration automatically.
+The job-list route opens the same menu.
+Set `cutLimits` in the active `KLOE_PROPERTIES_PATH/paths-extensions.json` to
+a JSON file containing the required tag cuts, such as the active
+`Subanalysis/Properties/cut-limits.json` if it contains both tag cut sets.
+Use a copy of the properties directory if other analyses need different cuts.
+`THREE_PI0_SIGNAL_SAMPLE_TAG_WITH_SIGNAL_SELECTION` additionally requires a
+reconstructed KS candidate and its charged-mass cut. Its neutral cut limits
+are not identical to those of the control-tag set.
+
+The flow requires six neutral clusters with energy >= 20 MeV, a successful
+independent six-gamma reconstruction, and the configured neutral tag cuts.
+The existing reconstruction also applies its own cluster and total-energy
+conditions. The neutral tag does not require KS or MC truth. KS reconstruction
+and its boost, IP and Qmiss are optional in the control-tag set. The optional
+four-gamma fit and six-gamma reconstruction using its photons run after
+selection and cannot reject the tag. Photon pairing, triangle reconstruction,
+the signal fit and the 3pi0 fit also run after selection and are optional.
+`signalOnly`, if enabled, is a separate MC filter. Momentum smearing is not
+supported in this flow; the omega, PM and neutral kinematic fits are not
+connected and emit a warning if enabled. Omega *pairing* is separate from the
+omega fit. The charged IP uses the line-plane
+intersection implemented by `ChargedIP`, whose sign differs from the legacy
+`IPBoostCorr` implementation.
+
+The `photonPairing` module enables pairing of the independent 6-gamma result,
+the six-gamma result with four selected photons, the 4-gamma trilateration fit,
+both triangle results, and the signal and 3pi0 fits, when their prerequisites
+are available. Omega pairing uses the KS tracks with reconstructed photons and
+the fitted tracks with signal-fit photons. `triangleReconstruction` enables
+both triangle variants; `signalKinFit` also attempts the selected-cluster
+triangle as its prerequisite. That triangle needs `trilaterationKinFit` and a
+valid charged boost and IP.
+
+The optional `threePi0KinFit` module is enabled in the example 3pi0-tag
+configuration; it remains disabled by default in configurations that omit the
+flag. The active `properties.json` must explicitly contain positive
+`variables.KinFit.ThreePi0.neutralVertexErrors` in cm. The supplied template
+uses `[0.523, 0.520, 1.334]`, the same neutral-vertex resolutions as the
+4-gamma signal fit. This is an assumption for 6-gamma, not a measured 6-gamma
+resolution, and must be physically validated. The analysis refuses to start if
+the values are missing or invalid. Track and charged-vertex errors follow the
+existing legacy convention. The 3pi0 fitter constrains the kaon masses and
+photon paths, not the three individual pi0 masses.
+
+The selected-event tree stores `triangleSelected*`, `triangleAll*`,
+`signalFit*`, `threePi0Fit*` and `pair*` branches. Each stage has `Status` and
+`Error` branches. Fit pull status is independent; invalid pulls are not saved.
+Pairing indices are zero-based within the corresponding photon array, and
+successive pairs form the pion candidates. Pion and omega output vectors
+contain four-momentum, momentum magnitude and mass; their vertex slots are
+not reconstructed. Older generic branches such as `pi01`, `omega` and
+`KnerecTriangle` are not aliases for these new branches. The 6-gamma
+four-selected result and its cluster indices are also saved.
+
+Segments return `StageResult`; the analysis decides whether failure rejects an
+event. For example, inside an event loop with populated cluster and Bhabha
+inputs:
+
+```cpp
+const auto preselection = segments.NeutralPartPreselectionChecks(6, 20.);
+if (preselection.status != StageStatus::PASSED) continue;
+const auto six = segments.ReconstructSixGamma(neutral, kaon, photons);
+if (six.status != StageStatus::PASSED) continue;
+// Evaluate the tag cuts; optionally build the charged side.
+```
+
+For a future signal flow one can instead require
+`NeutralPartPreselectionChecks(4, 20.)` and then call `ReconstructFourGamma`;
+the signal flow in `initanalysis_full.cpp` has not been changed. Run a dependent
+segment only when its inputs and prerequisites from the same event are valid.
+`NOT_RUN=0`, `PASSED=1`, `FAILED=2`, and `ERROR=3` distinguish skipped,
+successful, unmet and invalid/failed stages. Stage status/error branches and
+`generatedErrorCode` are saved **only for selected events**, not in a separate
+tree of all rejected events. Consult status before using optional output values.
+The printed flow counters are unweighted; the cutter's statistics cover events
+with successful six-gamma reconstruction and, for the combined selection, a KS
+candidate. They are not a full preselection cutflow.
+For a branch-by-branch status and error glossary, examples and the limitations
+of the rejected-event accounting, see [ANALYSIS_STATUS_GLOSSARY.md](ANALYSIS_STATUS_GLOSSARY.md).
+
+#### Mixed charged/neutral segments
+
+The following segments can also be used independently of the 3pi0 flow:
+
+- `ReconstructTriangle` uses the four clusters selected by a successful
+  four-gamma fit plus a charged boost and IP.
+- `ReconstructTriangleAllClusters` searches the neutral cluster list without
+  requiring a four-gamma fit. It uses the existing `TriangleVtxRec` energy
+  condition.
+- `FitSignal` fits a charged candidate and a successful triangle result.
+- `FitThreePi0` fits a charged candidate and the independently reconstructed
+  six-gamma candidate; it does not require the four-gamma fit.
+- `PairPhotonsToPi0` pairs four or six supplied photon four-momenta into two
+  or three pi0s. It tests all 3 or 15 unique pairings, minimizing the sum of
+  squared deviations of the pi0 masses from `mPi0`. The 6-gamma criterion is
+  an extension of the existing 4-gamma criterion.
+- `PairPhotonsToOmega` uses four photons and two charged tracks, testing both
+  pi0 candidates for omega. Its existing omega criterion uses 8.5 MeV and
+  30 MeV as the pi0 and omega mass scales; these are ranking weights, not cuts.
+  Pairing can be run separately on reconstructed or fitted four-momenta.
+
+For either fit pass `CombinedFitUncertainties` explicitly for both tracks, the
+charged and neutral vertices, and the Bhabha vertex; beam momentum errors come
+from `baseKin`.
+The caller chooses their values and conventions. The legacy signal flow passes
+`(1.5²/2, 1.5²/2, 1.8²/2)` per track; the fitter squares its input errors.
+
+For example, after preparing the event's inputs and obtaining `fourGamma`,
+`charged`, `boost`, `boosted`, `ipStage`, `ip`, and `uncertainties`:
+
+```cpp
+const auto triangle = segments.ReconstructTriangle(fourGamma, boost, boosted, ipStage, ip);
+const auto signal = segments.FitSignal(signalFit, charged, triangle, uncertainties);
+if (signal.stage.status != StageStatus::PASSED) continue; // only if required here
+std::vector<std::vector<Double_t>> photons(std::begin(signal.photons), std::end(signal.photons));
+const auto pairing = segments.PairPhotonsToPi0(signal.stage, photons);
+// Check signal.pullsStage before using signal.pulls.
+```
+
+Inputs and prerequisite statuses must refer to the same event. A missing
+prerequisite yields `NOT_RUN`; invalid input or reconstruction yields `ERROR`.
+The signal fit's `PASSED` means its existing numerical stopping criterion was
+reached with finite required output, not that physical constraints or fit
+quality have been independently validated. Pulls can be undefined even for a
+converged fit: they retain their calculated values and have a separate
+`pullsStage` (including `ERROR` for non-finite pulls). Pairing indices refer to
+the supplied photon vector; successive pairs form each pion. Triangle photon
+vectors contain valid four-momenta in their first four entries; their remaining
+entries are not cluster coordinates. The all-cluster triangle does not
+calculate `kaon[9]`. Pairing reconstructs pion/omega momenta, not their
+vertices. None of these segments is automatically enabled in the existing
+flows or written to their output trees.
+
+The shared `TriangleRec` now propagates solver errors, reports when it did not
+reconstruct, and sums the four photon momenta only after all four are calculated.
+This corrects its returned neutral-kaon momentum and therefore also affects
+legacy callers such as `initanalysis_full.cpp`; it does not change cut thresholds.
+No actual-data cutflow comparison is available without a small input sample.
 
 ### Interactive mode
 

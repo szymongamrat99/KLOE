@@ -2,6 +2,7 @@
 #include <TMath.h>
 
 #include "../inc/initialanalysis.hpp"
+#include <AnalysisManager.h>
 
 using namespace std;
 
@@ -27,10 +28,13 @@ int InitAnalysis_main(TChain &chain, Controls::FileType &fileTypeOpt, KLOE::pm00
 
     try
     {
-      cin >> menuOpt;
+      int selection = 0;
+      cin >> selection;
+      menuOpt = static_cast<Controls::InitialAnalysisMenu>(selection);
 
       dataTypeErr = !cin;
-      menuRangeErr = menuOpt < Controls::InitialAnalysisMenu::INIT_ANALYSIS_FULL || menuOpt > Controls::InitialAnalysisMenu::EXIT;
+      menuRangeErr = menuOpt < Controls::InitialAnalysisMenu::INIT_ANALYSIS_FULL ||
+                     menuOpt >= Controls::InitialAnalysisMenu::OPT_TOT;
 
       if (dataTypeErr)
       {
@@ -43,21 +47,45 @@ int InitAnalysis_main(TChain &chain, Controls::FileType &fileTypeOpt, KLOE::pm00
     }
     catch (ErrorHandling::ErrorCodes err)
     {
+      if (cin.eof())
+      {
+        logger.getErrLog(err);
+        return 1;
+      }
       cin.clear();
       cin.ignore(std::numeric_limits<std::streamsize>::max(), '\n');
 
       logger.getErrLog(err);
+      continue;
     }
 
     switch (menuOpt)
     {
     case Controls::InitialAnalysisMenu::INIT_ANALYSIS_FULL:
+    case Controls::InitialAnalysisMenu::INIT_ANALYSIS_TAG_3PI0:
     {
+      const auto hypothesis = KLOE::AnalysisConfig::getInstance().activeHypothesis;
+      if (menuOpt == Controls::InitialAnalysisMenu::INIT_ANALYSIS_TAG_3PI0 &&
+          hypothesis != KLOE::HypothesisCode::TAG_3PI0)
+      {
+        std::cerr << "ERROR: Select TAG_3PI0 as the active hypothesis in the analysis configuration." << std::endl;
+        break;
+      }
       infoCode = ErrorHandling::InfoCodes::FUNC_EXECUTED;
-      logger.getLog(infoCode, "Full initial analysis");
+      logger.getLog(infoCode, menuOpt == Controls::InitialAnalysisMenu::INIT_ANALYSIS_TAG_3PI0
+                                  ? "Initial analysis with 3pi0 tag" : "Full initial analysis");
 
       Obj.startTimer();
-      InitialAnalysis_full(chain, fileTypeOpt, logger, Obj, singleFile, jobNumber);
+      if (menuOpt == Controls::InitialAnalysisMenu::INIT_ANALYSIS_TAG_3PI0)
+      {
+        if (InitialAnalysis_ks_pm_tag_3pi0(chain, fileTypeOpt, logger, Obj, singleFile, jobNumber) != 0)
+          return 1;
+      }
+      else
+      {
+        if (InitialAnalysis_full(chain, fileTypeOpt, logger, Obj, singleFile, jobNumber) != 0)
+          return 1;
+      }
       
       infoCode = ErrorHandling::InfoCodes::FUNC_EXEC_TIME;
       logger.getLog(infoCode, Obj.endTimer());

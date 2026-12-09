@@ -34,6 +34,39 @@ target_include_directories(test_charged_vtx_rec
 
 add_test(NAME test_charged_vtx_rec COMMAND test_charged_vtx_rec)
 
+add_executable(test_analysis_segments
+  test_analysis_segments.cpp
+  ../Subanalysis/InitialAnalysis/inc/AnalysisSegments.cpp
+)
+target_compile_definitions(test_analysis_segments PRIVATE BOOST_TEST_DYN_LINK)
+target_include_directories(test_analysis_segments PRIVATE ../Include/Codes/inc)
+target_link_libraries(test_analysis_segments PRIVATE
+  NeutRec LibRec Boost::unit_test_framework Boost::system Boost::filesystem
+  CURL::libcurl ROOT::Core ROOT::RIO ROOT::Tree ROOT::Hist ROOT::Physics
+)
+add_test(NAME test_analysis_segments COMMAND test_analysis_segments)
+
+add_executable(test_tag3pi0_flow test_tag3pi0_flow.cpp)
+target_compile_definitions(test_tag3pi0_flow PRIVATE BOOST_TEST_DYN_LINK)
+target_include_directories(test_tag3pi0_flow PRIVATE ../Include/Codes/inc)
+target_link_libraries(test_tag3pi0_flow PRIVATE
+  InitialAnalysis LibRec Boost::unit_test_framework Boost::system Boost::filesystem
+  CURL::libcurl ROOT::Core ROOT::RIO ROOT::Tree ROOT::Hist ROOT::Physics
+)
+add_test(NAME test_tag3pi0_flow COMMAND test_tag3pi0_flow)
+
+add_executable(test_initial_analysis_menu
+  test_initial_analysis_menu.cpp
+  ../Subanalysis/InitialAnalysis/app/initialanalysis_main.cpp
+)
+target_compile_definitions(test_initial_analysis_menu PRIVATE BOOST_TEST_DYN_LINK)
+target_include_directories(test_initial_analysis_menu PRIVATE ../Include/Codes/inc)
+target_link_libraries(test_initial_analysis_menu PRIVATE
+  LibRec Boost::unit_test_framework Boost::system Boost::filesystem
+  CURL::libcurl ROOT::Core ROOT::RIO ROOT::Tree ROOT::Hist ROOT::Physics
+)
+add_test(NAME test_initial_analysis_menu COMMAND test_initial_analysis_menu)
+
 set_tests_properties(test_charged_vtx_rec PROPERTIES
   ENVIRONMENT "LD_LIBRARY_PATH=$<TARGET_FILE_DIR:ROOT::Core>:$ENV{LD_LIBRARY_PATH}"
 )

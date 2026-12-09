@@ -74,7 +74,9 @@ public:
       Int_t nclu,
       Int_t ntcl,
       const Int_t *asscl,
-      Int_t NCLMIN,
+      const Float_t *enecl,
+      Int_t nPhotons,
+      Double_t minEnergy,
       ErrorHandling::ErrorLogs &logger,
       std::vector<Int_t> &neuclulist);
 

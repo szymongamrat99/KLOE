@@ -644,6 +644,7 @@ namespace KLOE
           {"OMEGAPI", HypothesisCode::OMEGAPI},
           {"FOUR_PI", HypothesisCode::FOUR_PI},
           {"THREE_PI0", HypothesisCode::THREE_PI0},
+          {"TAG_3PI0", HypothesisCode::TAG_3PI0},
           {"SEMILEPTONIC", HypothesisCode::SEMILEPTONIC}};
 
       auto it = enumMap.find(str);
@@ -664,6 +665,7 @@ namespace KLOE
           {HypothesisCode::OMEGAPI, "OMEGAPI"},
           {HypothesisCode::FOUR_PI, "FOUR_PI"},
           {HypothesisCode::THREE_PI0, "THREE_PI0"},
+          {HypothesisCode::TAG_3PI0, "TAG_3PI0"},
           {HypothesisCode::SEMILEPTONIC, "SEMILEPTONIC"}};
 
       auto it = enumMap.find(code);
@@ -682,6 +684,7 @@ namespace KLOE
         case SelectionCode::NONE: return "NONE";
         case SelectionCode::FINAL_SIGNAL: return "FINAL_SIGNAL";
         case SelectionCode::THREE_PI0_CONTROL_SAMPLE_TAG: return "THREE_PI0_CONTROL_SAMPLE_TAG";
+        case SelectionCode::THREE_PI0_SIGNAL_SAMPLE_TAG_WITH_SIGNAL_SELECTION: return "THREE_PI0_SIGNAL_SAMPLE_TAG_WITH_SIGNAL_SELECTION";
         case SelectionCode::SEMILEPTONIC_CONTROL_SAMPLE_TAG: return "SEMILEPTONIC_CONTROL_SAMPLE_TAG";
         case SelectionCode::DOUBLE_PINE_CONTROL_SAMPLE_TAG: return "DOUBLE_PINE_CONTROL_SAMPLE_TAG";
         case SelectionCode::DOUBLE_PINE_CONTROL_SAMPLE_SIGNAL_FINAL_AFTER_TAG: return "DOUBLE_PINE_CONTROL_SAMPLE_SIGNAL_FINAL_AFTER_TAG";

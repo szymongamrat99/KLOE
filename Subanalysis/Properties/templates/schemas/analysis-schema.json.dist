@@ -298,6 +298,15 @@
           "additionalProperties": {
               "description": "Object of fit parameters",
               "type": "object",
+              "properties": {
+                "neutralVertexErrors": {
+                  "description": "Neutral vertex standard deviations x, y, z in cm",
+                  "type": "array",
+                  "minItems": 3,
+                  "maxItems": 3,
+                  "items": { "type": "number", "minimum": 0, "exclusiveMinimum": true }
+                }
+              },
               "additionalProperties": {
                 "description": "Fit parameter",
                 "oneOf":[

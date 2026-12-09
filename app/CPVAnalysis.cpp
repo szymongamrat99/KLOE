@@ -192,10 +192,11 @@ int main(int argc, char *argv[])
       // Wykonaj początkową analizę
       infoCode = ErrorHandling::InfoCodes::FUNC_EXECUTED;
       logger.getLog(infoCode, "Initial analysis execution from job list file.");
-      InitAnalysis_main(chain, fileTypeOpt, eventAnalysis, true, logger, jobNumber);
+      const int analysisResult = InitAnalysis_main(chain, fileTypeOpt, eventAnalysis, true, logger, jobNumber);
 
       logger.printErrStats();
-      return 0;
+      delete dataType;
+      return analysisResult;
     }
     catch (const std::exception &e)
     {
@@ -207,6 +208,7 @@ int main(int argc, char *argv[])
     }
   }
 
+  int analysisResult = 0;
   if (!initialAnalysisExecution)
   {
     // Set the data type options
@@ -320,10 +322,10 @@ int main(int argc, char *argv[])
     infoCode = ErrorHandling::InfoCodes::FUNC_EXECUTED;
 
     logger.getLog(infoCode, "Initial analysis execution.");
-    InitAnalysis_main(chain, fileTypeOpt, eventAnalysis, false, logger);
+    analysisResult = InitAnalysis_main(chain, fileTypeOpt, eventAnalysis, false, logger);
   }
   // -------------------------------------------------------------------
   // cfgWatcher.stop();
   delete dataType;
-  return 0;
+  return analysisResult;
 }

@@ -33,6 +33,7 @@
 #include <omegaKinFit.h>
 #include <pmKinFit.h>
 #include <neutralKinFit.h>
+#include <threePi0KinFit.h>
 
 #include <AnalysisManager.h>
 
@@ -77,6 +78,7 @@ int InitialAnalysis_full(TChain &chain, Controls::FileType &fileTypeOpt, ErrorHa
   Bool_t omegaKinFit = analysisConfig.GetActiveHypothesisConfig().modules.omegaKinFit;
   Bool_t pmKinFit = analysisConfig.GetActiveHypothesisConfig().modules.pmKinFit;
   Bool_t neuKinFit = analysisConfig.GetActiveHypothesisConfig().modules.neuKinFit;
+  Bool_t threePi0KinFit = analysisConfig.GetActiveHypothesisConfig().modules.threePi0KinFit;
 
   KLOE::SelectionCode selectionCode = analysisConfig.GetActiveHypothesisConfig().cuts.cutSet;
 
@@ -478,6 +480,7 @@ int InitialAnalysis_full(TChain &chain, Controls::FileType &fileTypeOpt, ErrorHa
   KLOE::OmegaKinFit omegaKinFitObj(N_free["Omega"], N_const["Omega"], M["Omega"], loopcount["Omega"], chiSqrStep["Omega"], logger);
   KLOE::PMKinFit pmKinFitObj(N_free["PM"], N_const["PM"], M["PM"], loopcount["PM"], chiSqrStep["PM"], logger);
   KLOE::NeutralKinFit neutralKinFitObj(N_free["NEU"], N_const["NEU"], M["NEU"], loopcount["NEU"], chiSqrStep["NEU"], logger);
+  KLOE::ThreePi0KinFit threePi0KinFitObj(N_free["ThreePi0"], N_const["ThreePi0"], M["ThreePi0"], loopcount["ThreePi0"], chiSqrStep["ThreePi0"], logger);
 
   // Skopiuj dane iv do lokalnej tablicy (jeśli potrzeba)
   std::vector<Int_t> iv_data;
@@ -518,7 +521,9 @@ int InitialAnalysis_full(TChain &chain, Controls::FileType &fileTypeOpt, ErrorHa
       kaonTimesFourPiBoostBoost,
       kaonTimesFourPiFitBoost,
       kaonTimesFourPiBoostFit,
-      kaonTimesFourPiFitFit;
+      kaonTimesFourPiFitFit,
+      kaonTimesThreePi0,
+      kaonTimesThreePi0Fit;
 
   // Auxiliary reconstruction of Kneutral with 6 gammas (for studies)
   KLOE::kaonNeutral KnerecSix;
@@ -830,7 +835,9 @@ int InitialAnalysis_full(TChain &chain, Controls::FileType &fileTypeOpt, ErrorHa
       errorCode = genVarClassifier.FindNeutralCluster(dataAccess.GetNClu(),
                                                       dataAccess.GetNTCl(),
                                                       dataAccess.GetAssCl().data(),
+                                                      dataAccess.GetEneCl().data(),
                                                       nclMinCurrent,
+                                                      20.0,
                                                       logger,
                                                       neuclulist);
 

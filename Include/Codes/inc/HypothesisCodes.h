@@ -10,6 +10,9 @@ namespace KLOE
     SIMONA_ANALYSIS = 4, // For Simona's analysis
     THREE_PI0 = 5, // For 3Pi0
     SEMILEPTONIC = 6, // For semileptonic decays
+    TAG_3PI0 = 7, // For Tag 3Pi0
+    TAG_SEMILEPTONIC = 8, // For Tag Semileptonic
+    TAG_KS_PM = 9, // For Tag KS PM
 
     INVALID_VALUE // For invalid values
   };

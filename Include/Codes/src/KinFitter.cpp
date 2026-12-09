@@ -150,6 +150,8 @@ Double_t KinFitter::FitFunction(Double_t bunchCorr)
   _err_flag = 0;
 
   _err_code = ErrorHandling::ErrorCodes::NO_ERROR;
+  _lastFitConverged = false;
+  _lastFitError = ErrorHandling::ErrorCodes::NO_ERROR;
 
   Double_t CHISQRTOT = 0.;
 
@@ -256,15 +258,23 @@ Double_t KinFitter::FitFunction(Double_t bunchCorr)
       iter++;
 
       Double_t maxDeltaX = 0;
+      bool finiteIteration = std::isfinite(_CHISQR);
       for (int j = 0; j < _CORR.GetNrows(); j++)
       {
         double relChange = std::abs(_CORR(j) / (_X(j) + 1e-9)); // 1e-9 zapobiega /0
+        finiteIteration = finiteIteration && std::isfinite(_CORR(j)) &&
+                          std::isfinite(_X(j)) && std::isfinite(relChange);
         if (relChange > maxDeltaX)
           maxDeltaX = relChange;
       }
 
       if (std::abs(_CHISQR - _CHISQRTMP) < _CHISQRSTEP || maxDeltaX < 1e-5)
+      {
+        _lastFitConverged = finiteIteration;
+        if (!finiteIteration)
+          _lastFitError = ErrorHandling::ErrorCodes::NAN_VAL;
         break;
+      }
 
       _L_aux = _L;
       _C_aux = _C;
@@ -280,6 +290,7 @@ Double_t KinFitter::FitFunction(Double_t bunchCorr)
     }
     catch (ErrorHandling::ErrorCodes err)
     {
+      _lastFitError = err;
       // _err_code = err;
       // _logger.getErrLog(err, "iteration no. " + std::to_string(i));
       break;

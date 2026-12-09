@@ -1,0 +1,113 @@
+# Glosariusz statusów analizy tagu 3π⁰
+
+Dotyczy potoku `InitialAnalysis_ks_pm_tag_3pi0`. Kody statusu i błędu są
+różnymi liczbami: `Status` opisuje wynik etapu, a `Error` podaje szczegółowy
+kod `ErrorHandling::ErrorCodes`.
+
+## Status etapu
+
+| Status | Nazwa | Znaczenie |
+|---:|---|---|
+| 0 | `NOT_RUN` | Etap wyłączony lub pominięty, bo brakuje poprawnego wyniku etapu zależnego. Sam status nie rozróżnia tych przyczyn. |
+| 1 | `PASSED` | Etap zakończony pomyślnie według swoich kontroli. Nie oznacza fizycznej walidacji wyniku. |
+| 2 | `FAILED` | Niespełniony warunek wymagany przez dany etap, np. brak kandydatów. |
+| 3 | `ERROR` | Nieprawidłowe wejście albo błąd podczas obliczeń lub rekonstrukcji, także niezbieżny fit. |
+
+Przy `NOT_RUN` kod błędu zwykle wynosi 0: nie oznacza to, że etap się udał.
+Używaj wyników tylko przy `Status == 1`. Gałęzie niezrealizowanych lub
+nieudanych etapów mogą zawierać wartości początkowe, zera lub puste wektory.
+Status sam nie odrzuca zdarzenia: decyduje o tym flow analizy.
+
+## Gałęzie etapów
+
+Każda para ma postać `<nazwa>Status`, `<nazwa>Error`.
+
+| Nazwa | Etap |
+|---|---|
+| `neutralPreselection` | Preselekcja neutralnych klastrów. |
+| `neutralSixGamma` | Niezależna rekonstrukcja 6γ. |
+| `neutralFourGammaFit` | Rekonstrukcja 4γ z fitem trilateracyjnym. |
+| `neutralSixGammaWithFourTaken` | Rekonstrukcja 6γ z użyciem fotonów wybranych przez fit 4γ. |
+| `chargedInputs`, `chargedKS` | Przygotowanie danych naładowanych i kandydat KS→π⁺π⁻. |
+| `chargedBoostKS`, `chargedIPKS`, `chargedQmissKS` | Boost KS, punkt oddziaływania i Qmiss. |
+| `triangleSelected`, `triangleAll` | Triangle odpowiednio dla wybranych 4 klastrów lub wszystkich klastrów. |
+| `signalFit`, `threePi0Fit` | Łączony fit 4γ lub 6γ z kandydatem KS. |
+| `signalFitPulls`, `threePi0FitPulls` | Osobny wynik kontroli pulli; fit może mieć `PASSED`, a pulle `ERROR`. Niepoprawne pulle nie są zapisywane. |
+| `pairSixPi0`, `pairSixFourTakenPi0`, `pairTriFitPi0` | Parowanie odpowiednio niezależnych 6γ, 6γ z wybranymi 4γ i fotonów fitu 4γ. |
+| `pairTrianglePi0`, `pairTriangleAllPi0`, `pairSignalFitPi0`, `pairThreePi0FitPi0` | Parowanie wyników obu wariantów triangle i obu fitów. |
+| `pairTriFitOmega`, `pairTriangleOmega`, `pairTriangleAllOmega`, `pairSignalFitOmega` | Parowanie do ω z fotonów i śladów. To nie jest fit ω. |
+
+Na przykład `threePi0FitStatus == 0` może oznaczać wyłączony fit albo brak
+KS; sprawdź konfigurację i `chargedKSStatus`. `threePi0FitStatus == 3`
+wymaga sprawdzenia `threePi0FitError` i logu. Wektor `threePi0FitErrors`
+zawiera wejściowe błędy fitu; przy udanym ficie jego elementy 43–45 to
+odpowiednio σx, σy, σz neutralnego wierzchołka. `threePi0FitFittedErrors`
+dotyczy wyniku fitu.
+
+`generatedErrorCode` to kod pobrania zmiennych generowanych, bez osobnego
+statusu. W danych lub przy wyłączonej klasyfikacji MC pozostaje 0, więc 0 nie
+dowodzi, że zmienne MC zostały obliczone. `errorcode` i `cutApplied` to
+starsze pola, nie są zastępstwem dla statusów etapów ani śladem wszystkich
+cięć. `has000`, `hasSemileptonic`, `hasKsPM` i pozostałe flagi `has*` są
+adnotacjami MC truth, nie decyzją o tagu.
+
+## Kody błędów
+
+Pełną definicją jest `ErrorCodes` w [ErrorLogs.h](Include/Codes/inc/ErrorLogs.h).
+Nie każdy kod występuje w tym potoku; znaczenie ściśle zależy od etapu.
+
+| Kod | Nazwa | Znaczenie |
+|---:|---|---|
+| 0 | `NO_ERROR` | Brak zgłoszonego błędu; sprawdź także status. |
+| 100–110 | `DATA_TYPE`, `RANGE`, `MENU_RANGE`, `FILE_NOT_EXIST`, `TREE_NOT_EXIST`, `NULL_POINTER`, `INITIALIZATION_FAILED`, `EMPTY_CHAIN`, `BAD_BRANCH`, `TTREEREADER_FAIL`, `ENTRY_READ_FAIL` | Kolejno: zły typ, zakres, wybór menu, plik, drzewo, wskaźnik, inicjalizacja, pusty łańcuch, gałąź, czytnik lub odczyt wpisu. `RANGE` może oznaczać również niepoprawne wejście lub konfigurację segmentu. |
+| 200 | `DELTA_LT_ZERO` | Ujemna delta równania kwadratowego. |
+| 201 | `DENOM_EQ_ZERO` | Zerowy mianownik. |
+| 202 | `DET_ZERO` | Zerowy wyznacznik macierzy. |
+| 203 | `NAN_VAL` | Nieskończona lub niepoprawna wartość liczbowa. |
+| 204 | `CHI_SQR_STEP` | Zbyt mały krok minimalizacji. |
+| 205 | `INVALID_PHOTON_NUMBER` | Nieprawidłowa liczba fotonów. |
+| 206 | `FOUR_MOM_NOT_FILLED` | Niewypełniony czteropęd. |
+| 300 | `NO_VTX_WITH_TWO_TRACKS` | Brak wierzchołka z dwoma śladami. |
+| 301, 302 | `LESS_THAN_FOUR_NEUTRAL_CLUSTERS`, `LESS_THAN_SIX_NEUTRAL_CLUSTERS` | Za mało neutralnych klastrów dla wymaganego etapu. |
+| 303 | `NO_VTX_WITH_OPPOSITE_TRACKS` | Brak odpowiedniego wierzchołka ze śladami przeciwnych znaków. |
+| 304 | `LESS_THAN_FOUR_CLUSTERS_WITH_GOOD_ENERGY` | Za mało klastrów o wymaganej energii. |
+| 305 | `NO_TWO_VTX_WITH_TWO_TRACKS` | Brak dwóch wymaganych wierzchołków ze śladami. |
+| 306 | `CHARGED_KAON_MASS_PRE` | Niespełnione wymaganie masy naładowanego kaonu w preselekcji. |
+| 307–311 | `TRILATERATION_KIN_FIT`, `NO_VALID_SIX_GAMMA_SOLUTION`, `TRIANGLE_REC`, `SIGNAL_KIN_FIT`, `OMEGA_KIN_FIT` | Niepowodzenie odpowiednio fitu 4γ, rozwiązania 6γ, triangle, fitu sygnału lub fitu ω. |
+| 312 | `NOT_SINGLE_VTX_EVENT` | Niespełniony warunek jednego wierzchołka dla hipotezy semileptonowej. |
+| 313–315 | `PM_KIN_FIT`, `NEU_KIN_FIT`, `THREE_PI0_KIN_FIT` | Niepowodzenie odpowiednio fitu PM, neutralnego lub 3π⁰. Fit może zwrócić także inny, bardziej szczegółowy kod. |
+| 400–405 | `CUT_CHI2_SIGNAL`, `CUT_COMB_MPI0`, `CUT_TRCV`, `CUT_INV_MASS_KCH`, `CUT_INV_MASS_KNE`, `CUT_QMISS` | Kody związane odpowiednio z cięciami χ², mas π⁰, `TrcSum`, mas kaonów i Qmiss; nie są automatycznie per-zdarzeniowym zapisem decyzji `StatisticalCutter`. |
+| 666, 667 | `NOT_RECOGNIZED`, `IMPROPER_MCTRUTH` | Nierozpoznany błąd lub niepoprawne informacje MC truth. |
+
+`NUM_CODES` w enumie to stała pomocnicza, nie kod zdarzenia. Szczegóły
+problemów mogą pojawić się w `error.log`; logi nie zastępują drzewa decyzji
+dla każdego zdarzenia.
+
+## Odrzucone zdarzenia i przykład ROOT
+
+**Nie ma obecnie osobnego drzewa odrzuconych zdarzeń.** Drzewo wynikowe
+zawiera tylko zdarzenia po wymaganej preselekcji, rekonstrukcji 6γ i cięciach.
+Nie odzyskasz z niego numerów zdarzeń odrzuconych ani informacji, którego
+warunku nie przeszło każde z nich. Dotyczy to również zdarzeń MC:
+`saveMCTruthAlways` nie włącza takiego drzewa.
+
+Na konsoli liczniki `read`, `neutral preselection`, `6gamma reconstruction`,
+`neutral tag cuts` są nieważone i zbiorcze; ich różnice pokazują liczby
+utracone między etapami, ale nie identyfikatory zdarzeń. Podsumowanie cięć
+`cut.analysis.log` dotyczy zdarzeń, które dotarły do `StatisticalCutter`
+(dla wyboru z sygnałem także z KS); to nie jest pełny cutflow preselekcji.
+Jeżeli `signalOnly` jest włączone, różnica między `read` a liczbą po
+preselekcji obejmuje również odrzucone wcześniej zdarzenia MC.
+
+Po otwarciu drzewa `h1` w ROOT można np. obejrzeć wybrane zdarzenia:
+
+```cpp
+h1->Scan("nrun:nev:chargedKSStatus:chargedKSError:threePi0FitStatus:threePi0FitError");
+h1->Draw("threePi0FitChi2", "threePi0FitStatus == 1");
+h1->Scan("nev:threePi0FitStatus:threePi0FitPullsStatus", "threePi0FitStatus == 1");
+```
+
+W trybie `THREE_PI0_CONTROL_SAMPLE_TAG` wymagane są neutralna preselekcja,
+rekonstrukcja 6γ i cięcia tagu. KS i późniejsze fity są opcjonalne.
+`THREE_PI0_SIGNAL_SAMPLE_TAG_WITH_SIGNAL_SELECTION` dodatkowo wymaga KS i
+cięcia masy naładowanej. `signalOnly` jest osobnym filtrem MC.

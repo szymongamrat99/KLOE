@@ -150,6 +150,66 @@ void SplitFileWriter::SetCurrentInputFile(const std::string &inputFileName, Long
   _currentInputFile = inputFileName;
   _currentInputFileEvents = fileEvents;
   _currentLuminosityPerEvent = luminosityPerEvent;
+  _sourceEntries[inputFileName] = fileEvents;
+}
+
+void SplitFileWriter::FillSnapshot(const std::string &name,
+                                   const std::map<std::string, Int_t> &intVars,
+                                   const std::map<std::string, Double_t> &floatVars,
+                                   const std::map<std::string, std::vector<Int_t>> &intArrays,
+                                   const std::map<std::string, std::vector<Double_t>> &floatArrays)
+{
+  auto &snapshot = _snapshots[name];
+  snapshot.inputFile = _currentInputFile;
+  for (const auto &value : intVars)
+    snapshot.intVars[value.first] = value.second;
+  for (const auto &value : floatVars)
+    snapshot.floatVars[value.first] = value.second;
+  for (const auto &value : intArrays)
+    snapshot.intArrays[value.first] = value.second;
+  for (const auto &value : floatArrays)
+    snapshot.floatArrays[value.first] = value.second;
+  if (!snapshot.tree)
+  {
+    _file->cd();
+    snapshot.tree = new TTree(name.c_str(), name.c_str());
+    snapshot.tree->SetAutoSave(1000000);
+    snapshot.tree->Branch("inputFile", &snapshot.inputFile);
+    for (auto &value : snapshot.intVars)
+      snapshot.tree->Branch(value.first.c_str(), &value.second, (value.first + "/I").c_str());
+    for (auto &value : snapshot.floatVars)
+      snapshot.tree->Branch(value.first.c_str(), &value.second, (value.first + "/D").c_str());
+    for (auto &value : snapshot.intArrays)
+      snapshot.tree->Branch(value.first.c_str(), &value.second);
+    for (auto &value : snapshot.floatArrays)
+      snapshot.tree->Branch(value.first.c_str(), &value.second);
+  }
+  snapshot.tree->Fill();
+}
+
+void SplitFileWriter::PrepareEvent()
+{
+  _eventAlignedOutput = true;
+  if (!_singleFile && !_splitByRun && _file->GetSize() >= _maxSizeBytes)
+  {
+    WriteAndClose();
+    OpenNewFile();
+    if (_start == 0)
+      SetBranches();
+  }
+}
+
+void SplitFileWriter::CountStage(const std::string &stage, bool isMC, Int_t mctruth,
+                                 const std::map<std::string, Int_t> &flags, bool classified)
+{
+  ++_stageCounts[std::make_tuple(_currentInputFile, stage, isMC ? "MC" : "Data")];
+  if (isMC && classified)
+  {
+    ++_stageCounts[std::make_tuple(_currentInputFile, stage, "mctruth=" + std::to_string(mctruth))];
+    for (const auto &flag : flags)
+      if (flag.second)
+        ++_stageCounts[std::make_tuple(_currentInputFile, stage, flag.first)];
+  }
 }
 
 void SplitFileWriter::AddInputFileLuminosity(const std::string &inputFileName, Double_t luminosityPerEvent)
@@ -347,7 +407,34 @@ void SplitFileWriter::WriteAndClose()
 {
   if (_file)
   {
+    _file->cd();
     _tree->Write();
+    for (auto &snapshot : _snapshots)
+    {
+      if (snapshot.second.tree)
+        snapshot.second.tree->Write();
+      snapshot.second.tree = nullptr;
+    }
+    if (!_stageCounts.empty())
+    {
+      TTree counts("EventCounts", "Unweighted event counts for this output fragment");
+      std::string inputFile, stage, category;
+      Long64_t count = 0, inputEntries = 0;
+      counts.Branch("inputFile", &inputFile);
+      counts.Branch("stage", &stage);
+      counts.Branch("category", &category);
+      counts.Branch("count", &count);
+      counts.Branch("inputEntries", &inputEntries);
+      for (const auto &entry : _stageCounts)
+      {
+        std::tie(inputFile, stage, category) = entry.first;
+        count = entry.second;
+        inputEntries = _sourceEntries[inputFile];
+        counts.Fill();
+      }
+      counts.Write();
+      _stageCounts.clear();
+    }
     
     std::string filename = _file->GetName();
     Long64_t fileSize = _file->GetSize();
@@ -482,7 +569,7 @@ void SplitFileWriter::Fill(const std::map<std::string, Int_t> &intVars,
       OpenNewFile();
       SetBranches();
     }
-    else if (!_splitByRun && _file->GetSize() >= _maxSizeBytes)
+    else if (!_splitByRun && !_eventAlignedOutput && _file->GetSize() >= _maxSizeBytes)
     {
       WriteAndClose();
       OpenNewFile();

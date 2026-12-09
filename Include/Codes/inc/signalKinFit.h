@@ -85,6 +85,13 @@ namespace KLOE
     SignalKinFit(Int_t N_free, Int_t N_const, Int_t M, Int_t loopcount, Double_t chiSqrStep, ErrorHandling::ErrorLogs &logger);
     ~SignalKinFit();
 
+    bool HasValidLayout() const
+    {
+      return _N_free > 0 && _N_const >= 0 && _N_free + _N_const == 39 &&
+             _M == 10 && _constraints.size() == 10 && _loopcount > 0 &&
+             HasValidConvergenceThreshold();
+    }
+
     void SetParameters(const std::vector<Double_t> trackParameters[2], const std::vector<Double_t> trackParametersErr[2], const std::vector<Double_t> cluster[4], const std::vector<Double_t> chargedVtx, const std::vector<Double_t> chargedVtxErr, const std::vector<Double_t> bhabha_mom, const std::vector<Double_t> bhabha_mom_err, const std::vector<Double_t> neuVtx, const std::vector<Double_t> neuVtxErr, const std::vector<Double_t> bhabha_vtx, const std::vector<Double_t> bhabhaVtxErr)
     {
       for (Int_t i = 0; i < 2; i++)
