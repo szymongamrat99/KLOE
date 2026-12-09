@@ -1,7 +1,7 @@
 {
   "deltaT": {
     "rangeX": [-220.0, 220.0],
-    "xRangeDisplay": [-200.0, 200.0],
+    "xRangeDisplay": [-220.0, 220.0],
     "resolution": 1.5
   },
   "regenerationSplit": [-30.0, 0.0, 30.0],
@@ -102,8 +102,8 @@
       "ks_00": {
         "enabled": true,
         "correctionFile": "config/efficiency_purity_plots/k_00_correction_factors.root",
-        "correctionHistogram": "correction_factors/h1_distribution_rebinned",
-        "correctionSpline": "correction_factors/h1_spline3_0",
+        "correctionHistogram": "correction_factors/h0_distribution_rebinned",
+        "correctionSpline": "correction_factors/h0_spline3_0",
         "useCorrectionSpline": true,
         "ratioFile": "",
         "ratioSpline": ""
@@ -151,7 +151,7 @@
       "limitLower": 100.0,
       "limitUpper": 100.0,
       "step": 1e-4,
-      "fixed": true
+      "fixed": false
     },
     "Im": {
       "enabled": true,
