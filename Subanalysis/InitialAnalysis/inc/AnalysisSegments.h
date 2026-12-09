@@ -125,7 +125,8 @@ public:
                    ErrorHandling::ErrorLogs &logger);
 
   void MCTruthClassification();
-  ErrorHandling::ErrorCodes GeneratedVariablesFetch(KLOE::KaonProperTimes &kaonTimesMC, Int_t nPhotons);
+  ErrorHandling::ErrorCodes GeneratedVariablesFetch(KLOE::KaonProperTimes &kaonTimesMC, Int_t nPhotons,
+                                                   RegenerationTruth &regeneration);
 
   StageResult NeutralPartPreselectionChecks(Int_t nPhotons, Double_t minEnergy);
   StageResult ReconstructFourGamma(KLOE::TrilaterationReconstructionKinFit &fit);

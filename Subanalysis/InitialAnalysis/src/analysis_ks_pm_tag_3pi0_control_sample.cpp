@@ -383,6 +383,7 @@ int InitialAnalysis_ks_pm_tag_3pi0(TChain &chain, Controls::FileType &fileTypeOp
              triangleAllPairing, triangleSixPairing, omegaFitPairing, pmFitPairing, neutralFitPairing,
          signalFitPairing, threePi0FitPairing;
     ErrorHandling::ErrorCodes generatedError = ErrorHandling::ErrorCodes::NO_ERROR;
+    RegenerationTruth regeneration;
     Int_t mctruthForCutStats = 0;
     ++readEvents;
     errorCode = ErrorHandling::ErrorCodes::NO_ERROR;
@@ -403,6 +404,8 @@ int InitialAnalysis_ks_pm_tag_3pi0(TChain &chain, Controls::FileType &fileTypeOp
                         &kaonTimesFourPiBoostFit, &kaonTimesFourPiFitFit})
       *times = KLOE::KaonProperTimes();
     baseKin.resize();
+    baseKin.trk1MC.assign(4, 0.);
+    baseKin.trk2MC.assign(4, 0.);
     baseKin.vtakenKS.assign(3, -1);
     baseKin.Kchboostnew.assign(10, 0.);
     baseKin.ipnew.assign(3, 0.);
@@ -495,7 +498,7 @@ int InitialAnalysis_ks_pm_tag_3pi0(TChain &chain, Controls::FileType &fileTypeOp
       baseKin.mcflag = 1;
       analysisSegments.MCTruthClassification();
       MctruthCounter(baseKin.mctruth, mctruth_num);
-      generatedError = analysisSegments.GeneratedVariablesFetch(kaonTimesMC, nPhotons);
+      generatedError = analysisSegments.GeneratedVariablesFetch(kaonTimesMC, nPhotons, regeneration);
       if (!kaonProperTimes)
         kaonTimesMC = KLOE::KaonProperTimes();
       KLOE::channEventCount[baseKin.mctruth]++;
@@ -524,13 +527,14 @@ int InitialAnalysis_ks_pm_tag_3pi0(TChain &chain, Controls::FileType &fileTypeOp
                {"generatedErrorCode", static_cast<Int_t>(generatedError)},
                {"nclu", baseKin.nclu}, {"ntcl", baseKin.ntcl},
                {"ntmc", baseKin.ntmc}, {"nvtxmc", baseKin.nvtxmc}});
-    const std::map<std::string, Double_t> snapshotFloats = {
+    std::map<std::string, Double_t> snapshotFloats = {
       {"KaonChTimeLABMC", kaonTimesMC.kaon1TimeLAB}, {"KaonChTimeCMMC", kaonTimesMC.kaon1TimeCM},
       {"KaonNeTimeLABMC", kaonTimesMC.kaon2TimeLAB}, {"KaonNeTimeCMMC", kaonTimesMC.kaon2TimeCM}};
     const std::map<std::string, std::vector<Int_t>> snapshotIntArrays = {
       {"pidmc", baseKin.pidmc}, {"vtxmc", baseKin.vtxmc}, {"mother", baseKin.mother},
+      {"kine", dataAccess.GetKine()}, {"kinmom", dataAccess.GetKinMom()},
       {"Asscl", baseKin.Asscl}, {"Asstr", baseKin.Asstr}};
-    const std::map<std::string, std::vector<Double_t>> snapshotFloatArrays = {
+    std::map<std::string, std::vector<Double_t>> snapshotFloatArrays = {
       {"ipmc", baseKin.ipmc}, {"Kchmc", baseKin.Kchmc}, {"Knemc", baseKin.Knemc},
       {"trk1MC", baseKin.trk1MC}, {"trk2MC", baseKin.trk2MC},
       {"trk1KSmc", baseKin.trkKSmc[0]}, {"trk2KSmc", baseKin.trkKSmc[1]},
@@ -540,6 +544,7 @@ int InitialAnalysis_ks_pm_tag_3pi0(TChain &chain, Controls::FileType &fileTypeOp
       {"pxmc", baseKin.pxmc}, {"pymc", baseKin.pymc}, {"pzmc", baseKin.pzmc},
       {"Xcl", baseKin.cluster[0]}, {"Ycl", baseKin.cluster[1]}, {"Zcl", baseKin.cluster[2]},
       {"Tcl", baseKin.cluster[3]}, {"Enecl", baseKin.cluster[4]}};
+    regeneration.AddTo(snapshotInts, snapshotFloats, snapshotFloatArrays, kaonProperTimes);
     if (analysisConfig.output.saveBeforePreselection)
       writer.FillSnapshot("BeforePreselection", snapshotInts, snapshotFloats, snapshotIntArrays, snapshotFloatArrays);
     countStage("input");
@@ -1316,6 +1321,8 @@ int InitialAnalysis_ks_pm_tag_3pi0(TChain &chain, Controls::FileType &fileTypeOp
           {"vtxmc", baseKin.vtxmc},
           {"pidmc", baseKin.pidmc},
           {"mother", baseKin.mother},
+          {"kine", dataAccess.GetKine()},
+          {"kinmom", dataAccess.GetKinMom()},
           {"vtakenClosest", baseKin.vtakenClosest},
           {"vtaken", baseKin.vtaken},
           {"vtakenKS", baseKin.vtakenKS},
@@ -1605,6 +1612,7 @@ int InitialAnalysis_ks_pm_tag_3pi0(TChain &chain, Controls::FileType &fileTypeOp
       addPairing("pairSignalFitPi0", signalFitPairing.pi0, 2);
       addPairing("pairSignalFitOmega", signalFitPairing.omega, 2);
       addPairing("pairThreePi0FitPi0", threePi0FitPairing.pi0, 3);
+      regeneration.AddTo(intVars, floatVars, floatArrays, kaonProperTimes);
       intArrays["g6takenSixFourTaken"] = baseKin.g6takenSixFourTaken;
       floatVars["bestErrorSixFourTaken"] = baseKin.bestErrorFourTaken;
       floatArrays["KnerecSixFourTaken"] = KnerecSixFourTaken.total;

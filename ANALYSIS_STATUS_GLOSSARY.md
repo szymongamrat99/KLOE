@@ -85,11 +85,12 @@ dla każdego zdarzenia.
 
 ## Odrzucone zdarzenia i przykład ROOT
 
-**Nie ma obecnie osobnego drzewa odrzuconych zdarzeń.** Drzewo wynikowe
-zawiera tylko zdarzenia po wymaganej preselekcji, rekonstrukcji 6γ i cięciach.
-Nie odzyskasz z niego numerów zdarzeń odrzuconych ani informacji, którego
-warunku nie przeszło każde z nich. Dotyczy to również zdarzeń MC:
-`saveMCTruthAlways` nie włącza takiego drzewa.
+Drzewo `h1` zawiera zdarzenia po wymaganej preselekcji, rekonstrukcji 6γ
+i cięciach. Opcjonalne drzewa `BeforePreselection` i `BeforeCuts` zapisują
+odpowiednie wcześniejsze etapy, jeśli włączono `output.saveBeforePreselection`
+i `output.saveBeforeCuts`. Nie są włączane samą flagą `saveMCTruthAlways`;
+aktualny przykład konfiguracji ma oba wyłączone. Nie jest to osobne drzewo
+z gotową decyzją każdego cięcia dla wszystkich zdarzeń.
 
 Na konsoli liczniki `read`, `neutral preselection`, `6gamma reconstruction`,
 `neutral tag cuts` są nieważone i zbiorcze; ich różnice pokazują liczby
@@ -111,3 +112,39 @@ W trybie `THREE_PI0_CONTROL_SAMPLE_TAG` wymagane są neutralna preselekcja,
 rekonstrukcja 6γ i cięcia tagu. KS i późniejsze fity są opcjonalne.
 `THREE_PI0_SIGNAL_SAMPLE_TAG_WITH_SIGNAL_SELECTION` dodatkowo wymaga KS i
 cięcia masy naładowanej. `signalOnly` jest osobnym filtrem MC.
+
+## Regeneracja MC: KS KL → KS KS → π⁺π⁻ 2π⁰
+
+Gałęzie występują w `h1` obu analiz oraz w włączonych snapshotach 3π⁰:
+
+- `regenerationTruthStatus`: `0` — nie dotyczy, `1` — poprawna topologia,
+  `3` — błąd; szczegół w `generatedErrorCode` (np. `667`). Nie używaj
+  zerowych wartości ani pustych wektorów przy statusie innym niż `1`.
+- `regenerationChargedOrigin` i `regenerationNeutralOrigin`: `1` —
+  pierwotny KS z φ, `2` — KS z regeneracji KL, `0` — brak informacji.
+  `Kchmc` zawsze oznacza końcowy KS→π⁺π⁻, a `Knemc` końcowy KS→2π⁰.
+- `Kchmc`, `Knemc` i `KLBeforeRegenerationMC` mają format
+  `[px, py, pz, E, |p|, m, x, y, z]`, w MeV i cm. Wierzchołek wektora KL
+  jest punktem regeneracji. `trk1MC` to π⁺, `trk2MC` to π⁻.
+- `regenerationPhotonsMC` zawiera cztery kolejne czterowektory
+  `[px, py, pz, E]`; po dwa pochodzą z jednego π⁰. To fotony generowane,
+  nie pozycje ani czasy zrekonstruowanych klastrów. `kine` i `kinmom`
+  pozwalają odtworzyć powiązania cząstek i wierzchołków.
+- Dotychczasowe `KaonChTimeLABMC`, `KaonChTimeCMMC` i odpowiedniki `Ne`
+  pozostają konwencją jak dla rekonstrukcji: jeden końcowy pęd i odległość
+  od IP do końcowego wierzchołka. Nie rozdzielają etapu KL i KS.
+- `KaonChTimeLABMCPhysical`, `KaonChTimeCMMCPhysical` i odpowiedniki `Ne`
+  uwzględniają dwa odcinki dla zregenerowanego kaonu. `DeltaTimeLABMCPhysical`
+  i `DeltaTimeCMMCPhysical` to odpowiednio czas strony naładowanej minus
+  neutralnej. `RegenerationKLTimeLABMC`/`CMMC` opisują odcinek IP→regeneracja,
+  a `RegenerationKSTimeLABMC`/`CMMC` — regeneracja→rozpad KS.
+  `regenerationTimeStatus == 1` oznacza dostępne wyniki; w analizie 3π⁰
+  ich zapis jest zależny od `kaonProperTimes`.
+
+Wszystkie powyższe czasy są w jednostkach τS, także te z `LAB` w nazwie.
+`CMMCPhysical` dla zregenerowanej strony jest **sumą czasów własnych dwóch
+odcinków**, nie czasem w jednym wspólnym układzie spoczynkowym. Obliczenie
+używa długości prostych odcinków między wierzchołkami i wygenerowanych pędów
+KL oraz KS: `tLAB/τS = L E/(p c τS)`, `tproper/τS = L m/(p c τS)`.
+To estymata zakładająca prostoliniowy lot, a nie odczyt rzeczywistych czasów
+wierzchołków z generatora. Należy ją zweryfikować fizycznie na MC.

@@ -68,13 +68,41 @@ void AnalysisSegments::MCTruthClassification()
                                     _baseKin.has_kl_pm);
 }
 
-ErrorHandling::ErrorCodes AnalysisSegments::GeneratedVariablesFetch(KLOE::KaonProperTimes &kaonTimesMC, Int_t nPhotons)
+ErrorHandling::ErrorCodes AnalysisSegments::GeneratedVariablesFetch(KLOE::KaonProperTimes &kaonTimesMC, Int_t nPhotons,
+                                                                    RegenerationTruth &regeneration)
 {
   // Temporary objects
   std::vector<std::vector<Double_t>>
       trkMC,
       pgammaMC,
       clusterMC;
+
+  regeneration = RegenerationTruth{};
+  if (_baseKin.mctruth == 2)
+  {
+    _baseKin.trk1MC.assign(4, 0.);
+    _baseKin.trk2MC.assign(4, 0.);
+    _baseKin.Kchmc.assign(9, 0.);
+    _baseKin.Knemc.assign(9, 0.);
+    _baseKin.ipmc.assign(3, 0.);
+  }
+  if (_baseKin.mctruth == 2 &&
+      (_baseKin.ntmc < 0 || _baseKin.nvtxmc < 0 ||
+       _dataAccess.GetKine().size() < static_cast<size_t>(_baseKin.ntmc) ||
+       _dataAccess.GetKinMom().size() < static_cast<size_t>(_baseKin.nvtxmc) ||
+       _baseKin.pidmc.size() < static_cast<size_t>(_baseKin.ntmc) ||
+       _baseKin.vtxmc.size() < static_cast<size_t>(_baseKin.ntmc) ||
+       _baseKin.pxmc.size() < static_cast<size_t>(_baseKin.ntmc) ||
+       _baseKin.pymc.size() < static_cast<size_t>(_baseKin.ntmc) ||
+       _baseKin.pzmc.size() < static_cast<size_t>(_baseKin.ntmc) ||
+       _baseKin.mother.size() < static_cast<size_t>(_baseKin.nvtxmc) ||
+       _baseKin.xvmc.size() < static_cast<size_t>(_baseKin.nvtxmc) ||
+       _baseKin.yvmc.size() < static_cast<size_t>(_baseKin.nvtxmc) ||
+       _baseKin.zvmc.size() < static_cast<size_t>(_baseKin.nvtxmc)))
+  {
+    regeneration.status = 3;
+    return ErrorHandling::ErrorCodes::IMPROPER_MCTRUTH;
+  }
 
   const auto error = _genVarClassifier.genVars(_baseKin.ntmc,
                             _baseKin.nvtxmc,
@@ -102,7 +130,10 @@ ErrorHandling::ErrorCodes AnalysisSegments::GeneratedVariablesFetch(KLOE::KaonPr
                             _baseKin.goodClusIndex,
                             clusterMC,
                             _baseKin.muonAlertPlus,
-                            _baseKin.muonAlertMinus);
+                            _baseKin.muonAlertMinus,
+                            _dataAccess.GetKine().data(),
+                            _dataAccess.GetKinMom().data(),
+                            regeneration);
 
   if (error != ErrorHandling::ErrorCodes::NO_ERROR)
     return error;
@@ -115,7 +146,7 @@ ErrorHandling::ErrorCodes AnalysisSegments::GeneratedVariablesFetch(KLOE::KaonPr
 
   kaonTimesMC = _obj.CalculateKaonProperTimes(kaonChMom, kaonChPos, kaonNeMom, kaonNePos, ipPos);
 
-  if (_baseKin.mctruth == 1)
+  if (_baseKin.mctruth == 1 || _baseKin.mctruth == 2)
   {
     if (trkMC.size() < 2 || trkMC[0].size() < 4 || trkMC[1].size() < 4)
       return ErrorHandling::ErrorCodes::IMPROPER_MCTRUTH;

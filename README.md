@@ -146,14 +146,22 @@ For a future signal flow one can instead require
 the signal flow in `initanalysis_full.cpp` has not been changed. Run a dependent
 segment only when its inputs and prerequisites from the same event are valid.
 `NOT_RUN=0`, `PASSED=1`, `FAILED=2`, and `ERROR=3` distinguish skipped,
-successful, unmet and invalid/failed stages. Stage status/error branches and
-`generatedErrorCode` are saved **only for selected events**, not in a separate
-tree of all rejected events. Consult status before using optional output values.
+successful, unmet and invalid/failed stages. The selected-event tree contains
+stage statuses. Optional `BeforePreselection` and `BeforeCuts` snapshots can
+also store generated variables and `generatedErrorCode`; enable them using
+`output.saveBeforePreselection` and `output.saveBeforeCuts`. Consult status
+before using optional output values.
 The printed flow counters are unweighted; the cutter's statistics cover events
 with successful six-gamma reconstruction and, for the combined selection, a KS
 candidate. They are not a full preselection cutflow.
 For a branch-by-branch status and error glossary, examples and the limitations
 of the rejected-event accounting, see [ANALYSIS_STATUS_GLOSSARY.md](ANALYSIS_STATUS_GLOSSARY.md).
+
+For regeneration MC (`mctruth == 2`), the selected-event tree and enabled
+snapshots include the final kaons, their origins, the parent KL, four generated
+photon momenta and separate reconstruction-convention and segmented MC times.
+See the regeneration section of the glossary for branch layouts, units and
+the assumptions behind the segmented times.
 
 #### Mixed charged/neutral segments
 
