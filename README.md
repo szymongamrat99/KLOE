@@ -106,6 +106,43 @@ truth flags are annotations, and `Kchmc`/`Knemc` represent KS/KL for
 `BeforeSignalCuts` snapshots and the unweighted `EventCounts` tree document
 the flow; see [ANALYSIS_STATUS_GLOSSARY.md](ANALYSIS_STATUS_GLOSSARY.md).
 
+### Initial analysis: KS charged tag and KL 3pi0 signal
+
+Set `ANALYSIS_CONFIG_FILE=analysis_config_MC_ks_pm_tag_kl_3pi0.json` and
+select **5** in the initial-analysis menu. The KS tag is the same independent
+charged-vertex selection and KS cut set as option 4. In the example the
+selection is `DOUBLE_PICH_KL_CONTROL_SAMPLE_TAG`: `h1` contains every tagged
+event, including events with fewer than six clusters or failed neutral
+reconstruction. The separate `signalOnly` flag is an optional MC truth filter.
+
+After the tag, neutral preselection requires at least six unassociated
+clusters with energy >= 20 MeV. Independent 6γ reconstruction chooses six
+clusters; no upper multiplicity cut is applied. Additional reconstruction,
+pairings and enabled fits are diagnostic and cannot reject the tag. Select
+`KS_PM_TAG_KL_3PI0_SIGNAL_FINAL_AFTER_TAG` to require neutral preselection,
+successful 6γ reconstruction and the separate configured signal cuts.
+The supplied signal cuts use the existing 3π⁰ 6γ-error limit 2000 and a mass
+window of ±120 MeV around `mK0 - 17.2374 MeV`; together with the existing
+KS mass window these are starting assumptions, not validated cuts.
+
+The optional four-photon trilateration, selected/all-cluster triangle, 6γ
+triangle, π⁰/ω pairings, PM, neutral, ω, 4γ signal and combined 3π⁰ fits are
+controlled by the module flags. The six-photon triangle and combined fit use
+the same six clusters chosen by independent 6γ reconstruction. The 4γ and ω
+fits are alternative-hypothesis diagnostics, not the KL→3π⁰ fit. The ω fit
+uses the chosen KS vertex for its charged tracks and the measured Bhabha
+vertex as its interaction-point input. The combined 3π⁰ fit uses the
+configured neutral-vertex errors; the supplied values and fit uncertainties
+require physics validation.
+
+In the tag tree `signalPreselectionStatus`, `neutralSixGammaStatus` and the
+other stage statuses allow offline studies without applying signal cuts to
+the tag. `g6takenSix` contains one-based cluster numbers;
+`triangleSixIndices` and `g6takenSixFourTaken` index the neutral-cluster
+list from zero. MC cluster matching has independent statuses and does not
+reject an event. Times, snapshots, `EventCounts` and error conventions are
+described in [ANALYSIS_STATUS_GLOSSARY.md](ANALYSIS_STATUS_GLOSSARY.md).
+
 ### Initial analysis: 3pi0 tag
 
 For the full initial-analysis flow with a neutral 3pi0 tag, select

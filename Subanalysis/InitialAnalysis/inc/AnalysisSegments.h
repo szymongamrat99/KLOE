@@ -33,6 +33,7 @@ struct NeutralStageResults
   StageResult sixGamma;
   StageResult fourGammaFit;
   StageResult sixGammaWithFourTaken;
+  StageResult truthSixGamma, truthFourGamma, truthSixGammaWithFourTaken;
 };
 
 struct ChargedInputs
@@ -136,7 +137,8 @@ public:
 
   void MCTruthClassification();
   ErrorHandling::ErrorCodes GeneratedVariablesFetch(KLOE::KaonProperTimes &kaonTimesMC, Int_t nPhotons,
-                                                   RegenerationTruth &regeneration);
+                                                   RegenerationTruth &regeneration,
+                                                   std::vector<std::vector<Double_t>> *generatedPhotons = nullptr);
 
   StageResult NeutralPartPreselectionChecks(Int_t nPhotons, Double_t minEnergy);
   StageResult CollectNeutralClusters(Double_t minEnergy);
@@ -148,6 +150,7 @@ public:
                                                const StageResult &fourGamma,
                                                KLOE::kaonNeutral &kaon,
                                                std::vector<KLOE::neutralParticle> &photons);
+  StageResult LastNeutralTruthMatch() const { return _lastNeutralTruthMatch; }
 
   // Inputs and prerequisite results must belong to the same event.
   StageResult PrepareChargedInputs(ChargedInputs &inputs);
@@ -187,6 +190,7 @@ public:
                                          const std::vector<std::vector<Double_t>> &chargedTracks);
 
 private:
+  StageResult MatchNeutralClusters(const std::vector<Int_t> &positions, std::vector<Int_t> &matched);
   StageResult ValidateChargedInputs(const ChargedInputs &inputs);
   ChargedCandidate ReconstructKSL(ChargedInputs &inputs, Int_t kaonFlag, Int_t excludedVertex);
   StageResult ValidateTriangleInputs(const StageResult &neutral, const StageResult &boost,
@@ -210,4 +214,5 @@ private:
   KLOE::pm00 &_obj;
   ErrorHandling::ErrorLogs &_logger;
   GeneratedVariables _genVarClassifier;
+  StageResult _lastNeutralTruthMatch;
 };

@@ -6,6 +6,7 @@ add_library(InitialAnalysis SHARED
             src/initanalysis_full.cpp 
             src/analysis_ks_pm_tag_3pi0_control_sample.cpp
             src/analysis_ks_pm_tag_kl_pm.cpp
+            src/analysis_ks_pm_tag_kl_3pi0.cpp
             inc/auxiliary_methods.cpp
             inc/AnalysisSegments.cpp)
 

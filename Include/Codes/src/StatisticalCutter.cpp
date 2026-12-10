@@ -139,6 +139,9 @@ void StatisticalCutter::LoadCuts(const json& j) {
         case KLOE::SelectionCode::DOUBLE_PICH_KL_CONTROL_SAMPLE_SIGNAL_FINAL_AFTER_TAG:
             cutListKey = "DOUBLE_PICH_KL_CONTROL_SAMPLE_SIGNAL_FINAL_AFTER_TAG";
             break;
+        case KLOE::SelectionCode::KS_PM_TAG_KL_3PI0_SIGNAL_FINAL_AFTER_TAG:
+            cutListKey = "KS_PM_TAG_KL_3PI0_SIGNAL_FINAL_AFTER_TAG";
+            break;
         case KLOE::SelectionCode::CUSTOM_SELECTION:
             cutListKey = "CUSTOM_SELECTION";
             break;

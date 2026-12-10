@@ -52,6 +52,9 @@ void StatisticalCutter::GenerateReport(const std::string& reportConfigPath, cons
         case KLOE::SelectionCode::DOUBLE_PICH_KL_CONTROL_SAMPLE_SIGNAL_FINAL_AFTER_TAG:
             hypothesisName = "DOUBLE_PICH_KL_CONTROL_SAMPLE_SIGNAL_FINAL_AFTER_TAG";
             break;
+        case KLOE::SelectionCode::KS_PM_TAG_KL_3PI0_SIGNAL_FINAL_AFTER_TAG:
+            hypothesisName = "KS_PM_TAG_KL_3PI0_SIGNAL_FINAL_AFTER_TAG";
+            break;
         case KLOE::SelectionCode::CUSTOM_SELECTION:
             hypothesisName = "CUSTOM_SELECTION";
             break;

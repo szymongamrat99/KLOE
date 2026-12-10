@@ -217,8 +217,9 @@ namespace Controls
     INIT_ANALYSIS_TAG_3PI0 = 2,
     EXIT = 3,
     INIT_ANALYSIS_TAG_KS_PM = 4,
+    INIT_ANALYSIS_TAG_KS_PM_KL_3PI0 = 5,
 
-    OPT_TOT = 5
+    OPT_TOT = 6
   };
 
   enum class TheoreticalSimulationMenu
@@ -391,6 +392,7 @@ namespace Controls
         MenuOpt[int(InitialAnalysisMenu::INIT_ANALYSIS_FULL)] = Form("%d. Initial analysis with all reconstructions and cuts.", int(InitialAnalysisMenu::INIT_ANALYSIS_FULL));
         MenuOpt[int(InitialAnalysisMenu::INIT_ANALYSIS_TAG_3PI0)] = Form("%d. Initial analysis with 3pi0 tag.", int(InitialAnalysisMenu::INIT_ANALYSIS_TAG_3PI0));
         MenuOpt[int(InitialAnalysisMenu::INIT_ANALYSIS_TAG_KS_PM)] = Form("%d. Initial analysis with KS pi+pi- tag.", int(InitialAnalysisMenu::INIT_ANALYSIS_TAG_KS_PM));
+        MenuOpt[int(InitialAnalysisMenu::INIT_ANALYSIS_TAG_KS_PM_KL_3PI0)] = Form("%d. KS pi+pi- tag with KL 3pi0 signal.", int(InitialAnalysisMenu::INIT_ANALYSIS_TAG_KS_PM_KL_3PI0));
 
         MenuOpt[int(InitialAnalysisMenu::EXIT)] = Form("%d. Exit.", int(InitialAnalysisMenu::EXIT));
 
@@ -530,6 +532,7 @@ namespace Controls
         MenuOpt[int(InitialAnalysisMenu::INIT_ANALYSIS_FULL)] = Form("%d. Initial analysis with all reconstructions and cuts.", int(InitialAnalysisMenu::INIT_ANALYSIS_FULL));
         MenuOpt[int(InitialAnalysisMenu::INIT_ANALYSIS_TAG_3PI0)] = Form("%d. Initial analysis with 3pi0 tag.", int(InitialAnalysisMenu::INIT_ANALYSIS_TAG_3PI0));
         MenuOpt[int(InitialAnalysisMenu::INIT_ANALYSIS_TAG_KS_PM)] = Form("%d. Initial analysis with KS pi+pi- tag.", int(InitialAnalysisMenu::INIT_ANALYSIS_TAG_KS_PM));
+        MenuOpt[int(InitialAnalysisMenu::INIT_ANALYSIS_TAG_KS_PM_KL_3PI0)] = Form("%d. KS pi+pi- tag with KL 3pi0 signal.", int(InitialAnalysisMenu::INIT_ANALYSIS_TAG_KS_PM_KL_3PI0));
 
         MenuOpt[int(InitialAnalysisMenu::EXIT)] = Form("%d. Exit.", int(InitialAnalysisMenu::EXIT));
 

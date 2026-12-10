@@ -17,6 +17,8 @@ namespace KLOE
 
     CUSTOM_SELECTION = 11,
 
-    INVALID = 12
+    KS_PM_TAG_KL_3PI0_SIGNAL_FINAL_AFTER_TAG = 12,
+
+    INVALID = 13
   };
 }

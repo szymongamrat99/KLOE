@@ -53,6 +53,7 @@ SelectionCode JsonToSelectionCode(const std::string& str) {
     if (str == "DOUBLE_PICH_KS_CONTROL_SAMPLE_SIGNAL_FINAL_AFTER_TAG") return SelectionCode::DOUBLE_PICH_KS_CONTROL_SAMPLE_SIGNAL_FINAL_AFTER_TAG;
     if (str == "DOUBLE_PICH_KL_CONTROL_SAMPLE_TAG") return SelectionCode::DOUBLE_PICH_KL_CONTROL_SAMPLE_TAG;
     if (str == "DOUBLE_PICH_KL_CONTROL_SAMPLE_SIGNAL_FINAL_AFTER_TAG") return SelectionCode::DOUBLE_PICH_KL_CONTROL_SAMPLE_SIGNAL_FINAL_AFTER_TAG;
+    if (str == "KS_PM_TAG_KL_3PI0_SIGNAL_FINAL_AFTER_TAG") return SelectionCode::KS_PM_TAG_KL_3PI0_SIGNAL_FINAL_AFTER_TAG;
     if (str == "CUSTOM_SELECTION") return SelectionCode::CUSTOM_SELECTION;
     
     std::cerr << "Unknown selection code." << std::endl;
@@ -72,6 +73,7 @@ std::string SelectionCodeToString(SelectionCode code) {
         case SelectionCode::DOUBLE_PICH_KS_CONTROL_SAMPLE_SIGNAL_FINAL_AFTER_TAG: return "DOUBLE_PICH_KS_CONTROL_SAMPLE_SIGNAL_FINAL_AFTER_TAG";
         case SelectionCode::DOUBLE_PICH_KL_CONTROL_SAMPLE_TAG: return "DOUBLE_PICH_KL_CONTROL_SAMPLE_TAG";
         case SelectionCode::DOUBLE_PICH_KL_CONTROL_SAMPLE_SIGNAL_FINAL_AFTER_TAG: return "DOUBLE_PICH_KL_CONTROL_SAMPLE_SIGNAL_FINAL_AFTER_TAG";
+        case SelectionCode::KS_PM_TAG_KL_3PI0_SIGNAL_FINAL_AFTER_TAG: return "KS_PM_TAG_KL_3PI0_SIGNAL_FINAL_AFTER_TAG";
         case SelectionCode::CUSTOM_SELECTION: return "CUSTOM_SELECTION";
         case SelectionCode::INVALID: return "INVALID";
         default: return "UNKNOWN";

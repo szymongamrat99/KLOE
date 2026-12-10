@@ -1,0 +1,40 @@
+{
+  "metadata": {
+    "version": "1.0",
+    "description": "KS -> pi+pi- tag and KL -> 3pi0 signal"
+  },
+  "runMode": "FULL",
+  "hypothesis": {
+    "active": "TAG_KS_PM",
+    "enabled": ["TAG_KS_PM"]
+  },
+  "hypothesisConfigs": {
+    "TAG_KS_PM": {
+      "enabled": true,
+      "description": "phi -> KS KL, KS -> pi+pi-, KL -> 3pi0",
+      "signal": 4,
+      "modules": {
+        "classifyMCVariables": true,
+        "signalOnly": false,
+        "momentumSmearing": false,
+        "trilaterationKinFit": true,
+        "signalKinFit": true,
+        "omegaKinFit": true,
+        "chargedKinFit": true,
+        "neutralKinFit": true,
+        "threePi0KinFit": true,
+        "triangleReconstruction": true,
+        "photonPairing": true,
+        "kaonProperTimes": true
+      },
+      "cuts": {
+        "cutSet": "DOUBLE_PICH_KL_CONTROL_SAMPLE_TAG"
+      }
+    }
+  },
+  "output": {
+    "savePulls": true,
+    "saveBeforePreselection": false,
+    "saveBeforeCuts": false
+  }
+}

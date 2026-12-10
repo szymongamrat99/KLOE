@@ -8,7 +8,7 @@
 
 namespace
 {
-int fullCalls = 0, tagCalls = 0, chargedTagCalls = 0, fullResult = 0, tagResult = 0;
+int fullCalls = 0, tagCalls = 0, chargedTagCalls = 0, neutralSignalCalls = 0, fullResult = 0, tagResult = 0;
 
 struct RedirectInput
 {
@@ -41,6 +41,12 @@ int InitialAnalysis_ks_pm_tag_3pi0(TChain &, Controls::FileType &, ErrorHandling
 int InitialAnalysis_ks_pm_tag_kl_pm(TChain &, Controls::FileType &, ErrorHandling::ErrorLogs &, KLOE::pm00 &, bool, Int_t)
 {
   ++chargedTagCalls;
+  return 0;
+}
+
+int InitialAnalysis_ks_pm_tag_kl_3pi0(TChain &, Controls::FileType &, ErrorHandling::ErrorLogs &, KLOE::pm00 &, bool, Int_t)
+{
+  ++neutralSignalCalls;
   return 0;
 }
 
@@ -90,6 +96,13 @@ BOOST_AUTO_TEST_CASE(menu_keeps_full_and_3pi0_as_separate_options)
   {
     RedirectInput input("4\n3\n");
     BOOST_CHECK_EQUAL(InitAnalysis_main(chain, fileType, object, true, logger, 1), 0);
+    BOOST_CHECK_EQUAL(chargedTagCalls, 1);
+  }
+  config.activeHypothesis = KLOE::HypothesisCode::TAG_KS_PM;
+  {
+    RedirectInput input("5\n3\n");
+    BOOST_CHECK_EQUAL(InitAnalysis_main(chain, fileType, object, true, logger, 1), 0);
+    BOOST_CHECK_EQUAL(neutralSignalCalls, 1);
     BOOST_CHECK_EQUAL(chargedTagCalls, 1);
   }
 }

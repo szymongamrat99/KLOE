@@ -213,3 +213,52 @@ Statusy czasów `KSRecTime`, `KSBoostTime`, `KSFitTime` i odpowiedniki KL
 warunkują użycie ich gałęzi `LAB` i `CM`. Niedostępne czasy i różnice mają
 wartość `-999`. Różnice odpowiadają KL minus KS, przy wspólnym `ipKS` dla
 wariantów rec/boost oraz `ipPMFitKS` dla fit/fit. Są wyrażone w τS, nie w ns.
+
+## Tag KS→π⁺π⁻ i sygnał KL→3π⁰
+
+Menu **5** używa tego samego tagu KS, ale po tagu próbuje neutralnej
+rekonstrukcji. W trybie tagowym `h1` zawiera wszystkie zdarzenia po tagu:
+`signalPreselectionStatus` może być `FAILED`, a `neutralSixGammaStatus`
+może być `NOT_RUN` lub `ERROR`. Nie filtrują one tagu. W trybie pełnej
+selekcji wymagane są preselekcja, rozwiązanie 6γ i osobne cięcia sygnału.
+W obu trybach opcjonalne fity i parowania nie odrzucają zdarzeń.
+
+`neutralPreselection`, `neutralSixGamma`, `neutralFourGammaFit`,
+`neutralSixGammaWithFourTaken`, `triangleSelected`, `triangleAll`,
+`triangleSix`, `trianglePMFit`, `signalFit`, `threePi0Fit`, `omegaFit` i
+`neutralFit` mają osobne gałęzie `Status`/`Error`. Nieudane wyniki fitów
+mają puste wektory i χ² `-999`; statusy pulli są osobne. Parowania mają
+gałęzie `pair...Status`, `pair...Indices`, `pair...PionN` i ewentualnie
+`pair...Omega`. Indeksy parowania odnoszą się do odpowiedniej tablicy
+fotonów. `triangleSixIndices` i `g6takenSixFourTaken` są indeksami
+zero-based w `neutralCluList`; `g6takenSix` to numery klastrów od 1.
+Triangle 6γ używa dokładnie szóstki wybranej przez niezależną rekonstrukcję
+6γ, także dla więcej niż sześciu klastrów wejściowych.
+
+`neutralSixGammaTruthMatch`, `neutralFourGammaTruthMatch` oraz
+`neutralSixFourTakenTruthMatch` opisują oddzielne dopasowanie klastrów do
+MC. Brak lub niespójność asocjacji daje `ERROR` i log, ale nie unieważnia
+rekonstrukcji ani tagu. `goodClustersSix` i odpowiedniki zawierają
+jednoindeksowe numery dopasowanych klastrów tylko przy udanym dopasowaniu.
+W MC o `mctruth == 4` `generatedPhotonsStatus == 1` oznacza sześć dostępnych
+generowanych fotonów π⁰; `photonMC1`–`photonMC6` zawierają czteropędy.
+W innych kanałach status jest `NOT_RUN`. Flagi truth pozostają adnotacjami.
+
+`KSRecTime`, `KSBoostTime` i `KSFitTime` opisują stronę KS, przy czym
+ostatni używa fitu PM. `KLRecTime` używa niezależnej rekonstrukcji 6γ,
+`KLLorTime` pędu φ minus boost KS, a `KLTriangleSixTime` wyniku triangle 6γ.
+`KSCombinedFitTime` i `KLCombinedFitTime` korzystają z wyniku wspólnego
+fitu 3π⁰ i jego IP. `deltaTimeRec`, `deltaTimeBoostLor` i
+`deltaTimeCombinedFit` (z sufiksami `CM`/`LAB`) oznaczają KL minus KS.
+Czasy mają jednostki τS, a nieudane lub niewykonane wyniki wynoszą `-999`.
+W MC czasy `KaonKSTimeCMMC` i `KaonKLTimeCMMC` są dostępne dla
+sklasyfikowanego `mctruth == 4`.
+
+`BeforePreselection` poprzedza filtr MC i tag; `BeforeTagCuts` poprzedza
+cięcia KS. `BeforeSignalCuts` jest zapisywany tylko w trybie pełnej selekcji
+i obejmuje zdarzenia po tagu, również te bez preselekcji lub rozwiązania
+6γ. `EventCounts` zlicza osobno `tagPreselection`, `tagCandidate`, `tagCut/*`,
+`tagCuts`, `signalPreselection`, `signalCandidate`, `signalCut/*` i
+`selected`; liczniki cięć odnoszą się do kolejnych prefiksów. W trybie
+tagowym cięcia sygnału nie są wykonywane i nie są tam zliczane: ich
+wydajność można badać offline na `h1`.

@@ -70,7 +70,8 @@ void AnalysisSegments::MCTruthClassification()
 }
 
 ErrorHandling::ErrorCodes AnalysisSegments::GeneratedVariablesFetch(KLOE::KaonProperTimes &kaonTimesMC, Int_t nPhotons,
-                                                                    RegenerationTruth &regeneration)
+                                                                    RegenerationTruth &regeneration,
+                                                                    std::vector<std::vector<Double_t>> *generatedPhotons)
 {
   // Temporary objects
   std::vector<std::vector<Double_t>>
@@ -139,6 +140,8 @@ ErrorHandling::ErrorCodes AnalysisSegments::GeneratedVariablesFetch(KLOE::KaonPr
   if (error != ErrorHandling::ErrorCodes::NO_ERROR)
     return error;
 
+  if (generatedPhotons)
+    *generatedPhotons = pgammaMC;
   std::vector<Double_t> kaonChMom = {_baseKin.Kchmc[0], _baseKin.Kchmc[1], _baseKin.Kchmc[2], _baseKin.Kchmc[3]},
                         kaonChPos = {_baseKin.Kchmc[6], _baseKin.Kchmc[7], _baseKin.Kchmc[8]},
                         kaonNeMom = {_baseKin.Knemc[0], _baseKin.Knemc[1], _baseKin.Knemc[2], _baseKin.Knemc[3]},
@@ -147,7 +150,7 @@ ErrorHandling::ErrorCodes AnalysisSegments::GeneratedVariablesFetch(KLOE::KaonPr
 
   kaonTimesMC = _obj.CalculateKaonProperTimes(kaonChMom, kaonChPos, kaonNeMom, kaonNePos, ipPos);
 
-  if (_baseKin.mctruth == 1 || _baseKin.mctruth == 2)
+  if (_baseKin.mctruth == 1 || _baseKin.mctruth == 2 || _baseKin.mctruth == 4)
   {
     if (trkMC.size() < 2 || trkMC[0].size() < 4 || trkMC[1].size() < 4)
       return ErrorHandling::ErrorCodes::IMPROPER_MCTRUTH;
@@ -231,6 +234,7 @@ StageResult AnalysisSegments::NeutralPartPreselectionChecks(Int_t nPhotons, Doub
 
 StageResult AnalysisSegments::ReconstructFourGamma(KLOE::TrilaterationReconstructionKinFit &fit)
 {
+  _lastNeutralTruthMatch = {};
   if (_baseKin.neutralCluList.size() < 4)
     return {StageStatus::FAILED, ErrorHandling::ErrorCodes::LESS_THAN_FOUR_NEUTRAL_CLUSTERS};
 
@@ -250,7 +254,7 @@ StageResult AnalysisSegments::ReconstructFourGamma(KLOE::TrilaterationReconstruc
   _baseKin.gammaMomTriKinFit4 = gammaMom[3];
 
   if (_baseKin.mcflag == 1)
-    _genVarClassifier.MCvsReconstructedClustersComparator(_baseKin.neutralCluList, _baseKin.g4takenTriKinFit, _dataAccess.GetPNum1(), _baseKin.ntmc, _dataAccess.GetMother(), _dataAccess.GetVtxMC(), _dataAccess.GetPidMC(), _dataAccess.GetKine(), _dataAccess.GetKinMom(), _baseKin.goodClustersTriKinFit);
+    _lastNeutralTruthMatch = MatchNeutralClusters(_baseKin.g4takenTriKinFit, _baseKin.goodClustersTriKinFit);
   return {StageStatus::PASSED, error};
 }
 
@@ -258,6 +262,7 @@ StageResult AnalysisSegments::ReconstructSixGamma(KLOE::NeutralReconstruction &r
                                                     KLOE::kaonNeutral &kaon,
                                                     std::vector<KLOE::neutralParticle> &photons)
 {
+  _lastNeutralTruthMatch = {};
   if (photons.size() < 6)
     return {StageStatus::ERROR, ErrorHandling::ErrorCodes::INVALID_PHOTON_NUMBER};
   if (_baseKin.neutralCluList.size() < 6)
@@ -298,7 +303,7 @@ StageResult AnalysisSegments::ReconstructSixGamma(KLOE::NeutralReconstruction &r
       }
       positions.push_back(static_cast<Int_t>(std::distance(_baseKin.neutralCluList.begin(), it)));
     }
-    _genVarClassifier.MCvsReconstructedClustersComparator(_baseKin.neutralCluList, positions, _dataAccess.GetPNum1(), _baseKin.ntmc, _dataAccess.GetMother(), _dataAccess.GetVtxMC(), _dataAccess.GetPidMC(), _dataAccess.GetKine(), _dataAccess.GetKinMom(), _baseKin.goodClustersSix);
+    _lastNeutralTruthMatch = MatchNeutralClusters(positions, _baseKin.goodClustersSix);
   }
   return {StageStatus::PASSED, error};
 }
@@ -308,6 +313,7 @@ StageResult AnalysisSegments::ReconstructSixGammaWithFourTaken(KLOE::NeutralReco
                                                                  KLOE::kaonNeutral &kaon,
                                                                  std::vector<KLOE::neutralParticle> &photons)
 {
+  _lastNeutralTruthMatch = {};
   if (fourGamma.status != StageStatus::PASSED)
     return {};
 
@@ -327,8 +333,32 @@ StageResult AnalysisSegments::ReconstructSixGammaWithFourTaken(KLOE::NeutralReco
   if (error != ErrorHandling::ErrorCodes::NO_ERROR)
     return {StageStatus::ERROR, error};
   if (_baseKin.mcflag == 1)
-    _genVarClassifier.MCvsReconstructedClustersComparator(_baseKin.neutralCluList, _baseKin.g6takenSixFourTaken, _dataAccess.GetPNum1(), _baseKin.ntmc, _dataAccess.GetMother(), _dataAccess.GetVtxMC(), _dataAccess.GetPidMC(), _dataAccess.GetKine(), _dataAccess.GetKinMom(), _baseKin.goodClustersSixFourTaken);
+    _lastNeutralTruthMatch = MatchNeutralClusters(_baseKin.g6takenSixFourTaken, _baseKin.goodClustersSixFourTaken);
   return {StageStatus::PASSED, error};
+}
+
+StageResult AnalysisSegments::MatchNeutralClusters(const std::vector<Int_t> &positions, std::vector<Int_t> &matched)
+{
+  matched.clear();
+  const auto &pnum = _dataAccess.GetPNum1();
+  const auto &vtx = _dataAccess.GetVtxMC();
+  const auto &mother = _dataAccess.GetMother();
+  const auto &pid = _dataAccess.GetPidMC();
+  const auto &kine = _dataAccess.GetKine();
+  const auto &kinmom = _dataAccess.GetKinMom();
+  if (_baseKin.ntmc < 0 || kine.size() < static_cast<size_t>(_baseKin.ntmc) ||
+      vtx.size() < static_cast<size_t>(_baseKin.ntmc) || pid.size() < static_cast<size_t>(_baseKin.ntmc))
+    return chargedError(_logger, ErrorHandling::ErrorCodes::IMPROPER_MCTRUTH, "Incomplete MC cluster matching inputs");
+  for (Int_t i = 0; i < _baseKin.ntmc; ++i)
+    if (vtx[i] <= 0 || static_cast<size_t>(vtx[i]) > mother.size() || static_cast<size_t>(vtx[i]) > kinmom.size())
+      return chargedError(_logger, ErrorHandling::ErrorCodes::IMPROPER_MCTRUTH, "Invalid MC vertex for cluster matching");
+  for (const auto position : positions)
+    if (position < 0 || static_cast<size_t>(position) >= _baseKin.neutralCluList.size() ||
+        _baseKin.neutralCluList[position] <= 0 || static_cast<size_t>(_baseKin.neutralCluList[position]) > pnum.size())
+      return chargedError(_logger, ErrorHandling::ErrorCodes::IMPROPER_MCTRUTH, "Missing MC cluster association");
+  _genVarClassifier.MCvsReconstructedClustersComparator(_baseKin.neutralCluList, positions, pnum,
+      _baseKin.ntmc, mother, vtx, pid, kine, kinmom, matched);
+  return {StageStatus::PASSED, ErrorHandling::ErrorCodes::NO_ERROR};
 }
 
 StageResult AnalysisSegments::ValidateChargedInputs(const ChargedInputs &inputs)
