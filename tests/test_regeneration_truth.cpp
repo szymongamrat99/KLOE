@@ -4,6 +4,7 @@
 #include <GeneratedVariables.h>
 #include <AnalysisManager.h>
 #include <ConfigManager.h>
+#include <DataAccessWrapper.h>
 #include <VariableConfig.h>
 #include <const.h>
 #include "../Subanalysis/InitialAnalysis/inc/initialanalysis.hpp"
@@ -321,6 +322,7 @@ BOOST_AUTO_TEST_CASE(regeneration_is_written_before_preselection_and_after_tag)
     std::map<TString, std::array<Int_t, 16>> ints;
     std::map<TString, std::array<Float_t, 16>> floats;
     tree.Branch("QuaLv", ints["qualv"].data(), "QuaLv[16]/I");
+    tree.Branch("UnmappedMC", ints["unmappedmc"].data(), "UnmappedMC/I");
     for (const auto &key : variables.GetAllKeys())
     {
       const auto *info = variables.GetVariableInfo(key);
@@ -472,6 +474,78 @@ BOOST_AUTO_TEST_CASE(regeneration_is_written_before_preselection_and_after_tag)
       }
     }
     tree->ResetBranchAddresses();
+  }
+  const fs::path dataWithoutMC = tmp / "data_without_mc_v1.root";
+  {
+    TFile original(input.string().c_str(), "READ");
+    auto *sourceTree = dynamic_cast<TTree *>(original.Get("h1"));
+    BOOST_REQUIRE(sourceTree);
+    for (const auto *name : {"nCluMC", "nTMC", "nVtxMC", "VtxMC", "PidMC", "Mother", "Kine", "KinMom",
+                             "PNum1", "PNum2", "PNum3", "xVMC", "yVMC", "zVMC", "PxMC", "PyMC", "PzMC"})
+      sourceTree->SetBranchStatus(name, false);
+    TFile dataFile(dataWithoutMC.string().c_str(), "RECREATE");
+    auto *copy = sourceTree->CloneTree();
+    BOOST_REQUIRE(copy);
+    copy->Write();
+  }
+  {
+    TChain dataChain("h1");
+    BOOST_REQUIRE(dataChain.Add(dataWithoutMC.string().c_str()));
+    BOOST_REQUIRE(dataChain.Add(input.string().c_str()));
+    Controls::FileType dataType = Controls::FileType::DATA;
+    BOOST_REQUIRE_EQUAL(InitialAnalysis_ks_pm_tag_3pi0(dataChain, dataType, *logger, obj, true, 3), 0);
+    BOOST_CHECK_EQUAL(dataChain.GetTreeNumber(), 1);
+    for (const auto *name : {"nCluMC", "nTMC", "nVtxMC", "PidMC", "VtxMC", "Mother", "Kine", "KinMom",
+                             "PNum1", "PxMC", "UnmappedMC"})
+    {
+      auto *branch = dataChain.GetTree()->GetBranch(name);
+      BOOST_REQUIRE(branch);
+      BOOST_CHECK(!dataChain.GetTree()->GetBranchStatus(name));
+    }
+    BOOST_CHECK(dataChain.GetTree()->GetBranchStatus("nEv"));
+    const fs::path dataOutput = tmp / "output" / "DATA_TAG_3PI0_NoSmearing" /
+        "dk0_initial_analysis_TAG_3PI0_NoSmearing_3pi0_THREE_PI0_CONTROL_SAMPLE_TAG_3.root";
+    TFile result(dataOutput.string().c_str(), "READ");
+    BOOST_REQUIRE(!result.IsZombie());
+    auto *tree = dynamic_cast<TTree *>(result.Get("h1"));
+    BOOST_REQUIRE(tree);
+    BOOST_CHECK_EQUAL(tree->GetEntries(), 8);
+    auto *mcTree = dynamic_cast<TTree *>(file.Get("h1"));
+    BOOST_REQUIRE(mcTree);
+    const auto *mcBranches = mcTree->GetListOfBranches();
+    BOOST_CHECK_EQUAL(tree->GetListOfBranches()->GetEntries(), mcBranches->GetEntries());
+    for (Int_t i = 0; i < mcBranches->GetEntries(); ++i)
+      BOOST_CHECK_MESSAGE(tree->GetBranch(mcBranches->At(i)->GetName()),
+                          "DATA h1 missing branch " << mcBranches->At(i)->GetName());
+    for (const auto *name : {"ntmc", "nvtxmc", "pidmc", "vtxmc", "mother", "kine", "kinmom",
+                             "xvmc", "pxmc", "Kchmc", "Knemc", "trk1MC"})
+      BOOST_CHECK_MESSAGE(tree->GetBranch(name), "DATA h1 missing MC output branch " << name);
+    Int_t ntmc = -1;
+    std::vector<Int_t> *kine = nullptr, *mother = nullptr;
+    tree->SetBranchAddress("ntmc", &ntmc);
+    tree->SetBranchAddress("kine", &kine);
+    tree->SetBranchAddress("mother", &mother);
+    for (Long64_t i = 0; i < tree->GetEntries(); ++i)
+    {
+      tree->GetEntry(i);
+      BOOST_CHECK_EQUAL(ntmc, 0);
+      BOOST_REQUIRE(kine); BOOST_REQUIRE(mother);
+      BOOST_CHECK(kine->empty());
+      BOOST_CHECK(std::all_of(mother->begin(), mother->end(), [](Int_t value) { return value == 0; }));
+    }
+  }
+  {
+    const fs::path dataV2 = tmp / "data_v2.root";
+    fs::copy_file(input, dataV2);
+    TChain dataChain("h1");
+    BOOST_REQUIRE(dataChain.Add(dataV2.string().c_str()));
+    KLOE::DataAccessWrapper data(dataChain, *logger, true, true, false);
+    BOOST_REQUIRE(data.Initialize());
+    BOOST_REQUIRE(data.Next());
+    BOOST_CHECK_EQUAL(data.GetNRun(), 1);
+    BOOST_CHECK(data.GetCurrentFileVersion() == KLOE::DataAccessWrapper::FileVersion::V2);
+    BOOST_CHECK(!dataChain.GetTree()->GetBranchStatus("Mother"));
+    BOOST_CHECK(!dataChain.GetTree()->GetBranchStatus("UnmappedMC"));
   }
   const fs::path missingQuality = tmp / "missing_quality_v1.root";
   {

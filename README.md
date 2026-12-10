@@ -129,6 +129,9 @@ are not identical to those of the control-tag set.
 
 The flow requires six neutral clusters with energy >= 20 MeV, a successful
 independent six-gamma reconstruction, and the configured neutral tag cuts.
+For DATA, MC input branches are neither bound nor read. MC-named output
+branches remain in `h1` for schema compatibility, with placeholder values
+(zero counts and zero-filled or empty arrays), not MC information.
 The existing reconstruction also applies its own cluster and total-energy
 conditions. The neutral tag does not require KS or MC truth. KS reconstruction
 and its boost, IP and Qmiss are optional in the control-tag set. The optional

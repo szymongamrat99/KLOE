@@ -38,9 +38,11 @@ namespace KLOE
      * @param chain Referencja do TChain
      * @param useTTreeReader Czy używać TTreeReader dla plików v2 (domyślnie false - używa SetBranchAddress)
      * @param readVertexQuality Czy odczytywać wymaganą gałąź QuaLv
+     * @param readMC Czy wiązać i odczytywać gałęzie Monte Carlo
      */
     explicit DataAccessWrapper(TChain &chain, ErrorHandling::ErrorLogs &logger,
-                               Bool_t useTTreeReader = false, Bool_t readVertexQuality = false);
+                               Bool_t useTTreeReader = false, Bool_t readVertexQuality = false,
+                               Bool_t readMC = true);
 
     /// Destruktor
     ~DataAccessWrapper();
@@ -248,6 +250,8 @@ namespace KLOE
   private: // ==================== METODY POMOCNICZE ====================
 
     ErrorHandling::ErrorLogs &fLogger; ///< Referencja do loggera błędów
+    Bool_t fReadMC;
+    Int_t fMCDisabledTreeNumber = -1;
     /**
      * @brief Rozpoznaje wersję pliku na podstawie nazwy
      * @param filename Nazwa pliku

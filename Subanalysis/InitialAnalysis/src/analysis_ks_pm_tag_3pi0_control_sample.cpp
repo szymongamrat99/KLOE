@@ -54,7 +54,8 @@ int InitialAnalysis_ks_pm_tag_3pi0(TChain &chain, Controls::FileType &fileTypeOp
   analysisConfig.Print();
 
   // --------------- DataAccessWrapper initialization ----------------
-  KLOE::DataAccessWrapper dataAccess(chain, logger, false, true);
+  const bool isMC = fileTypeOpt != Controls::FileType::DATA;
+  KLOE::DataAccessWrapper dataAccess(chain, logger, false, true, isMC);
 
   // Inicjalizacja wrapper'a
   if (!dataAccess.Initialize())
@@ -70,7 +71,7 @@ int InitialAnalysis_ks_pm_tag_3pi0(TChain &chain, Controls::FileType &fileTypeOp
   KLOE::BaseKinematics baseKin;
 
   // Set flag if MC variables should be classified - false for Data
-  Bool_t MonteCarloInitAnalysis = analysisConfig.GetActiveHypothesisConfig().modules.classifyMCVariables;
+  Bool_t MonteCarloInitAnalysis = isMC && analysisConfig.GetActiveHypothesisConfig().modules.classifyMCVariables;
 
   Int_t mctruthSignal = analysisConfig.GetActiveHypothesisConfig().signal;
   Bool_t SignalOnly = analysisConfig.GetActiveHypothesisConfig().modules.signalOnly;
@@ -471,20 +472,28 @@ int InitialAnalysis_ks_pm_tag_3pi0(TChain &chain, Controls::FileType &fileTypeOp
     copyArray(dataAccess.GetVtxCov5(), baseKin.vtxcov[4]);
     copyArray(dataAccess.GetVtxCov6(), baseKin.vtxcov[5]);
 
-    baseKin.ntmc = dataAccess.GetNTMC();
-    baseKin.nvtxmc = dataAccess.GetNVtxMC();
     baseKin.nclu = dataAccess.GetNClu();
     baseKin.ntcl = dataAccess.GetNTCl();
 
-    copyArray(dataAccess.GetPidMC(), baseKin.pidmc);
-    copyArray(dataAccess.GetVtxMC(), baseKin.vtxmc);
-    copyArray(dataAccess.GetMother(), baseKin.mother);
-    copyArray(dataAccess.GetXvMC(), baseKin.xvmc);
-    copyArray(dataAccess.GetYvMC(), baseKin.yvmc);
-    copyArray(dataAccess.GetZvMC(), baseKin.zvmc);
-    copyArray(dataAccess.GetPxMC(), baseKin.pxmc);
-    copyArray(dataAccess.GetPyMC(), baseKin.pymc);
-    copyArray(dataAccess.GetPzMC(), baseKin.pzmc);
+    if (isMC)
+    {
+      baseKin.ntmc = dataAccess.GetNTMC();
+      baseKin.nvtxmc = dataAccess.GetNVtxMC();
+      copyArray(dataAccess.GetPidMC(), baseKin.pidmc);
+      copyArray(dataAccess.GetVtxMC(), baseKin.vtxmc);
+      copyArray(dataAccess.GetMother(), baseKin.mother);
+      copyArray(dataAccess.GetXvMC(), baseKin.xvmc);
+      copyArray(dataAccess.GetYvMC(), baseKin.yvmc);
+      copyArray(dataAccess.GetZvMC(), baseKin.zvmc);
+      copyArray(dataAccess.GetPxMC(), baseKin.pxmc);
+      copyArray(dataAccess.GetPyMC(), baseKin.pymc);
+      copyArray(dataAccess.GetPzMC(), baseKin.pzmc);
+    }
+    else
+    {
+      baseKin.ntmc = 0;
+      baseKin.nvtxmc = 0;
+    }
 
     copyArray(dataAccess.GetAssTr(), baseKin.Asstr);
     copyArray(dataAccess.GetAssCl(), baseKin.Asscl);
@@ -502,7 +511,6 @@ int InitialAnalysis_ks_pm_tag_3pi0(TChain &chain, Controls::FileType &fileTypeOp
     copyArray(dataAccess.GetTCl(), baseKin.cluster[3]);
     copyArray(dataAccess.GetEneCl(), baseKin.cluster[4]);
 
-    const bool isMC = fileTypeOpt != Controls::FileType::DATA;
     if (isMC)
     {
       // Set the MC flag to indicate this is a Monte Carlo event
@@ -544,7 +552,8 @@ int InitialAnalysis_ks_pm_tag_3pi0(TChain &chain, Controls::FileType &fileTypeOp
       {"KaonNeTimeLABMC", kaonTimesMC.kaon2TimeLAB}, {"KaonNeTimeCMMC", kaonTimesMC.kaon2TimeCM}};
     const std::map<std::string, std::vector<Int_t>> snapshotIntArrays = {
       {"pidmc", baseKin.pidmc}, {"vtxmc", baseKin.vtxmc}, {"mother", baseKin.mother},
-      {"kine", dataAccess.GetKine()}, {"kinmom", dataAccess.GetKinMom()},
+      {"kine", isMC ? dataAccess.GetKine() : std::vector<Int_t>{}},
+      {"kinmom", isMC ? dataAccess.GetKinMom() : std::vector<Int_t>{}},
       {"Asscl", baseKin.Asscl}, {"Asstr", baseKin.Asstr}};
     std::map<std::string, std::vector<Double_t>> snapshotFloatArrays = {
       {"ipmc", baseKin.ipmc}, {"Kchmc", baseKin.Kchmc}, {"Knemc", baseKin.Knemc},
@@ -1335,8 +1344,8 @@ int InitialAnalysis_ks_pm_tag_3pi0(TChain &chain, Controls::FileType &fileTypeOp
           {"vtxmc", baseKin.vtxmc},
           {"pidmc", baseKin.pidmc},
           {"mother", baseKin.mother},
-          {"kine", dataAccess.GetKine()},
-          {"kinmom", dataAccess.GetKinMom()},
+          {"kine", isMC ? dataAccess.GetKine() : std::vector<Int_t>{}},
+          {"kinmom", isMC ? dataAccess.GetKinMom() : std::vector<Int_t>{}},
           {"vtakenClosest", baseKin.vtakenClosest},
           {"vtaken", baseKin.vtaken},
           {"vtakenKS", baseKin.vtakenKS},
