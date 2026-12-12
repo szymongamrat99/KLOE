@@ -32,12 +32,38 @@ void addStage(std::map<std::string, Int_t> &ints, const std::string &name, const
   ints[name + "Status"] = static_cast<Int_t>(stage.status);
   ints[name + "Error"] = static_cast<Int_t>(stage.error);
 }
+
+struct TimeResult
+{
+  StageResult stage;
+  Double_t lab = -999., cm = -999.;
+};
+
+TimeResult calculateTime(KLOE::pm00 &obj, const StageResult &momentumStage,
+                         const std::vector<Double_t> &kaon, const StageResult &ipStage,
+                         const std::vector<Double_t> &ip)
+{
+  TimeResult result;
+  if (momentumStage.status != StageStatus::PASSED || ipStage.status != StageStatus::PASSED)
+    return result;
+  if (kaon.size() < 9 || ip.size() < 3)
+  {
+    result.stage = {StageStatus::ERROR, ErrorHandling::ErrorCodes::RANGE};
+    return result;
+  }
+  obj.CalculateSingleKaonTime({kaon[0], kaon[1], kaon[2], kaon[3]},
+                              {kaon[6], kaon[7], kaon[8]}, ip, result.lab, result.cm);
+  result.stage = result.lab == -999. || result.cm == -999.
+                     ? StageResult{StageStatus::ERROR, ErrorHandling::ErrorCodes::RANGE}
+                     : StageResult{StageStatus::PASSED, ErrorHandling::ErrorCodes::NO_ERROR};
+  return result;
+}
 }
 
 KsTagThreePi0::KsTagThreePi0(AnalysisSegments &segments, KLOE::BaseKinematics &base,
-                             const KLOE::DataAccessWrapper &data, ErrorHandling::ErrorLogs &logger,
+                             const KLOE::DataAccessWrapper &data, KLOE::pm00 &obj, ErrorHandling::ErrorLogs &logger,
                              const KLOE::AnalysisConfig::HypothesisModules &modules)
-    : _segments(segments), _base(base), _data(data), _logger(logger), _modules(modules), _neutral(logger)
+    : _segments(segments), _base(base), _data(data), _obj(obj), _logger(logger), _modules(modules), _neutral(logger)
 {
   _neutral.SetNumberOfPhotons(6);
   if (modules.trilaterationKinFit || modules.signalKinFit || modules.omegaKinFit || modules.neuKinFit)
@@ -98,6 +124,11 @@ void KsTagThreePi0::reset()
   signalFit = {}; threePi0Fit = {};
   omegaFit = {}; neutralFit = {};
   pairings.clear();
+  recTimeStage = {}; lorTimeStage = {}; triangleTimeStage = {};
+  ksCombinedTimeStage = {}; klCombinedTimeStage = {};
+  recTimeLAB = recTimeCM = lorTimeLAB = lorTimeCM = -999.;
+  triangleTimeLAB = triangleTimeCM = ksCombinedTimeLAB = ksCombinedTimeCM = -999.;
+  klCombinedTimeLAB = klCombinedTimeCM = -999.;
 }
 
 void KsTagThreePi0::reconstruct(const StageResult &clusters)
@@ -115,6 +146,40 @@ void KsTagThreePi0::reconstruct(const StageResult &clusters)
   stages.preselection = {StageStatus::PASSED, ErrorHandling::ErrorCodes::NO_ERROR};
   stages.sixGamma = _segments.ReconstructSixGamma(_neutral, six, photons);
   stages.truthSixGamma = _segments.LastNeutralTruthMatch();
+}
+
+StageResult KsTagThreePi0::reconstruct(ChargedInputs &, const ChargedCandidate &ks,
+                                      const StageResult &ksBoostStage, const std::vector<Double_t> &ksBoost,
+                                      const StageResult &ksIpStage, const std::vector<Double_t> &ksIp,
+                                      const ChargedFitResult &ksFit, const StageResult &neutralClusters)
+{
+  reconstruct(neutralClusters);
+  if (_modules.kaonProperTimes && stages.sixGamma.status == StageStatus::PASSED)
+  {
+    const auto rec = calculateTime(_obj, stages.sixGamma, six.total, ksIpStage, ksIp);
+    recTimeStage = rec.stage; recTimeLAB = rec.lab; recTimeCM = rec.cm;
+    if (ksBoostStage.status == StageStatus::PASSED && six.total.size() >= 9)
+    {
+      auto lorentzKaon = six.total;
+      for (size_t i = 0; i < 4; ++i)
+        lorentzKaon[i] = _base.bhabha_mom[i] - ksBoost[i];
+      const auto lor = calculateTime(_obj, ksBoostStage, lorentzKaon, ksIpStage, ksIp);
+      lorTimeStage = lor.stage; lorTimeLAB = lor.lab; lorTimeCM = lor.cm;
+    }
+  }
+  reconstructCombined(ks, ksBoostStage, ksBoost, ksIpStage, ksIp, ksFit);
+  if (_modules.kaonProperTimes)
+  {
+    const auto triangle = calculateTime(_obj, triangleSix.stage, triangleSix.kaon, ksIpStage, ksIp);
+    triangleTimeStage = triangle.stage; triangleTimeLAB = triangle.lab; triangleTimeCM = triangle.cm;
+    const auto ksCombined = calculateTime(_obj, threePi0Fit.stage, threePi0Fit.chargedKaonBoost,
+                                          threePi0Fit.stage, threePi0Fit.ip);
+    ksCombinedTimeStage = ksCombined.stage; ksCombinedTimeLAB = ksCombined.lab; ksCombinedTimeCM = ksCombined.cm;
+    const auto klCombined = calculateTime(_obj, threePi0Fit.stage, threePi0Fit.neutralKaon,
+                                          threePi0Fit.stage, threePi0Fit.ip);
+    klCombinedTimeStage = klCombined.stage; klCombinedTimeLAB = klCombined.lab; klCombinedTimeCM = klCombined.cm;
+  }
+  return stages.preselection;
 }
 
 void KsTagThreePi0::reconstructCombined(const ChargedCandidate &ks, const StageResult &boostStage,
@@ -304,6 +369,17 @@ void KsTagThreePi0::addOutput(std::map<std::string, Int_t> &ints, std::map<std::
                               std::map<std::string, std::vector<Int_t>> &intArrays,
                               std::map<std::string, std::vector<Double_t>> &floatArrays, bool savePulls) const
 {
+  addStage(ints, "KL3Pi0Preselection", stages.preselection);
+  addStage(ints, "KL3Pi0RecTime", recTimeStage);
+  addStage(ints, "KL3Pi0LorTime", lorTimeStage);
+  addStage(ints, "KL3Pi0TriangleTime", triangleTimeStage);
+  addStage(ints, "KSCombinedFitTime", ksCombinedTimeStage);
+  addStage(ints, "KLCombinedFitTime", klCombinedTimeStage);
+  floats["KL3Pi0RecTimeLAB"] = recTimeLAB; floats["KL3Pi0RecTimeCM"] = recTimeCM;
+  floats["KL3Pi0LorTimeLAB"] = lorTimeLAB; floats["KL3Pi0LorTimeCM"] = lorTimeCM;
+  floats["KL3Pi0TriangleTimeLAB"] = triangleTimeLAB; floats["KL3Pi0TriangleTimeCM"] = triangleTimeCM;
+  floats["KSCombinedFitTimeLAB"] = ksCombinedTimeLAB; floats["KSCombinedFitTimeCM"] = ksCombinedTimeCM;
+  floats["KLCombinedFitTimeLAB"] = klCombinedTimeLAB; floats["KLCombinedFitTimeCM"] = klCombinedTimeCM;
   addStage(ints, "neutralPreselection", stages.preselection);
   addStage(ints, "neutralSixGamma", stages.sixGamma);
   addStage(ints, "neutralFourGammaFit", stages.fourGammaFit);
@@ -430,5 +506,5 @@ int InitialAnalysis_ks_pm_tag_kl_3pi0(TChain &chain, Controls::FileType &fileTyp
                                       ErrorHandling::ErrorLogs &logger, KLOE::pm00 &obj,
                                       bool singleFile, Int_t jobNumber)
 {
-  return RunKsTagFlow(chain, fileTypeOpt, logger, obj, singleFile, jobNumber, true);
+  return InitialAnalysis_ks_pm_tag(chain, fileTypeOpt, logger, obj, singleFile, jobNumber);
 }

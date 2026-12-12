@@ -4,6 +4,7 @@
 #include "../Subanalysis/InitialAnalysis/inc/initialanalysis.hpp"
 #include <AnalysisManager.h>
 #include <ConfigManager.h>
+#include <DataAccessWrapper.h>
 #include <VariableConfig.h>
 
 #include <TFile.h>
@@ -162,13 +163,19 @@ void createThreePi0Input(const fs::path &path)
   ints["kinmom"][1] = 101; ints["kinmom"][2] = 102;
   ints["kinmom"][3] = 105; ints["kinmom"][4] = 106; ints["kinmom"][5] = 107;
   floats["xvmc"][1] = 1.; floats["xvmc"][2] = 10.;
-  ints["nrun"][0] = 1; ints["nv"][0] = 1; ints["ntv"][0] = 2; ints["qualv"][0] = 1;
-  ints["iv"][0] = ints["iv"][1] = 1;
-  floats["curv"][0] = 1.; floats["curv"][1] = -1.; floats["xv"][0] = 1.;
+  ints["nrun"][0] = 1; ints["nv"][0] = 2; ints["ntv"][0] = 4;
+  ints["qualv"][0] = ints["qualv"][1] = 1;
+  ints["iv"][0] = ints["iv"][1] = 1; ints["iv"][2] = ints["iv"][3] = 2;
+  floats["curv"][0] = 1.; floats["curv"][1] = -1.;
+  floats["curv"][2] = 1.; floats["curv"][3] = -1.;
+  floats["xv"][0] = 1.; floats["xv"][1] = 30.;
   const double p = std::sqrt(PhysicsConstants::mK0 * PhysicsConstants::mK0 / 4. -
                              PhysicsConstants::mPiCh * PhysicsConstants::mPiCh);
-  floats["pxtv"][0] = p; floats["pxtv"][1] = -p;
-  floats["pytv"][0] = floats["pytv"][1] = 10.;
+  for (int i = 0; i < 4; ++i)
+  {
+    floats["pxtv"][i] = i % 2 == 0 ? p : -p;
+    floats["pytv"][i] = 10.;
+  }
   ints["nev"][0] = 1; ints["nclu"][0] = 0; tree.Fill();
   ints["nev"][0] = 2; ints["nclu"][0] = 4; tree.Fill();
   const auto x = floats["xcl"], y = floats["ycl"], z = floats["zcl"], t = floats["tcl"];
@@ -186,40 +193,56 @@ void createThreePi0Input(const fs::path &path)
   tree.Write();
 }
 
-void checkOutput(const fs::path &path, const std::vector<int> &expected, bool signal)
+void checkOutput(const fs::path &path, const std::vector<int> &expected)
 {
   TFile file(path.string().c_str(), "READ");
   BOOST_REQUIRE(!file.IsZombie());
   auto *tree = dynamic_cast<TTree *>(file.Get("h1"));
   BOOST_REQUIRE(tree);
   BOOST_REQUIRE_EQUAL(tree->GetEntries(), expected.size());
-  Int_t nev = 0, ksStatus = 0, klStatus = 0, signalPre = 0, neutralStatus = 0, ksFit = 0, klFit = 0;
-  Int_t tagCutStatus = 0, signalCutStatus = 0;
+  Int_t nev = 0, ksStatus = 0, klStatus = 0, pmPre = 0, threePi0Pre = 0;
+  Int_t neutralStatus = 0, sixGammaStatus = 0, ksFit = 0, klFit = 0, tagCutStatus = 0;
+  Int_t mcflag = -1, mctruth = -1, hasKsPM = -1, generatedPhotonStatus = -1;
   bool ksFitConverged = false, klFitConverged = false;
   std::vector<Int_t> *ksIndices = nullptr, *klIndices = nullptr, *neutral = nullptr;
+  std::vector<Double_t> *ksMc = nullptr;
   tree->SetBranchAddress("nev", &nev);
   tree->SetBranchAddress("KSCandidateStatus", &ksStatus);
   tree->SetBranchAddress("KLCandidateStatus", &klStatus);
-  tree->SetBranchAddress("signalPreselectionStatus", &signalPre);
+  tree->SetBranchAddress("KLPMPreselectionStatus", &pmPre);
+  tree->SetBranchAddress("KL3Pi0PreselectionStatus", &threePi0Pre);
   tree->SetBranchAddress("tagCutsStatus", &tagCutStatus);
-  tree->SetBranchAddress("signalCutsStatus", &signalCutStatus);
   tree->SetBranchAddress("neutralClustersStatus", &neutralStatus);
+  tree->SetBranchAddress("neutralSixGammaStatus", &sixGammaStatus);
   tree->SetBranchAddress("KSPMFitStatus", &ksFit);
   tree->SetBranchAddress("KLPMFitStatus", &klFit);
   tree->SetBranchAddress("vtakenKS", &ksIndices);
   tree->SetBranchAddress("vtakenKL", &klIndices);
   tree->SetBranchAddress("neutralCluList", &neutral);
+  tree->SetBranchAddress("mcflag", &mcflag);
+  tree->SetBranchAddress("mctruth", &mctruth);
+  tree->SetBranchAddress("hasKsPM", &hasKsPM);
+  tree->SetBranchAddress("generatedPhotonsStatus", &generatedPhotonStatus);
+  tree->SetBranchAddress("Kchmc", &ksMc);
   for (size_t i = 0; i < expected.size(); ++i)
   {
     tree->GetEntry(i);
     BOOST_CHECK_EQUAL(nev, expected[i]);
+    BOOST_CHECK_EQUAL(mcflag, 0);
+    BOOST_CHECK_EQUAL(mctruth, 0);
+    BOOST_CHECK_EQUAL(hasKsPM, 0);
+    BOOST_CHECK_EQUAL(generatedPhotonStatus, 0);
+    BOOST_REQUIRE(ksMc);
+    BOOST_CHECK(std::all_of(ksMc->begin(), ksMc->end(), [](Double_t value) { return value == 0.; }));
     BOOST_CHECK_EQUAL(ksStatus, 1);
     BOOST_CHECK_EQUAL(tagCutStatus, 1);
-    BOOST_CHECK_EQUAL(signalCutStatus, signal ? 1 : 0);
     BOOST_CHECK(ksFit == 1 || ksFit == 3);
     ksFitConverged = ksFitConverged || ksFit == 1;
     klFitConverged = klFitConverged || klFit == 1;
     BOOST_CHECK_EQUAL(neutralStatus, 1);
+    BOOST_CHECK(pmPre == 1 || pmPre == 2);
+    BOOST_CHECK(threePi0Pre == 1 || threePi0Pre == 2);
+    BOOST_CHECK(sixGammaStatus == 0 || sixGammaStatus == 1 || sixGammaStatus == 2 || sixGammaStatus == 3);
     BOOST_REQUIRE(ksIndices); BOOST_REQUIRE(klIndices); BOOST_REQUIRE(neutral);
     if (nev == 2)
     {
@@ -228,27 +251,13 @@ void checkOutput(const fs::path &path, const std::vector<int> &expected, bool si
       BOOST_CHECK_EQUAL(klStatus, 1);
       BOOST_CHECK(*neutral == std::vector<Int_t>{2});
     }
-    if (nev == 1 || nev == 4)
-    {
-      BOOST_CHECK_EQUAL(signalPre, 2);
-      BOOST_CHECK_EQUAL(klStatus, 0);
-      BOOST_CHECK(neutral->empty());
-    }
   }
   BOOST_CHECK_MESSAGE(ksFitConverged, "At least one KS PM fit should converge");
   BOOST_CHECK_MESSAGE(klFitConverged, "At least one KL PM fit should converge");
   auto *before = dynamic_cast<TTree *>(file.Get("BeforePreselection"));
   auto *tag = dynamic_cast<TTree *>(file.Get("BeforeTagCuts"));
-  auto *signalTree = dynamic_cast<TTree *>(file.Get("BeforeSignalCuts"));
   BOOST_REQUIRE(before); BOOST_CHECK_EQUAL(before->GetEntries(), 6);
   BOOST_REQUIRE(tag); BOOST_CHECK_EQUAL(tag->GetEntries(), 5);
-  if (signal)
-  {
-    BOOST_REQUIRE(signalTree);
-    BOOST_CHECK_EQUAL(signalTree->GetEntries(), 4);
-  }
-  else
-    BOOST_CHECK(!signalTree);
   auto *counts = dynamic_cast<TTree *>(file.Get("EventCounts"));
   BOOST_REQUIRE(counts);
   std::string *stage = nullptr, *category = nullptr;
@@ -266,8 +275,6 @@ void checkOutput(const fs::path &path, const std::vector<int> &expected, bool si
   BOOST_CHECK_EQUAL(dataCounts.at("tagPreselection"), 5);
   BOOST_CHECK_EQUAL(dataCounts.at("tagCut/InvMassKch"), 4);
   BOOST_CHECK_EQUAL(dataCounts.at("selected"), static_cast<Long64_t>(expected.size()));
-  if (signal)
-    BOOST_CHECK_EQUAL(dataCounts.at("signalCut/InvMassKch2"), 1);
 }
 }
 
@@ -303,6 +310,12 @@ BOOST_AUTO_TEST_CASE(ks_tag_is_independent_of_kl_selection)
   BOOST_REQUIRE(config.activeHypothesis == KLOE::HypothesisCode::TAG_KS_PM);
   const fs::path input = tmp / "input_v1.root";
   createInput(input);
+  TChain dataChain("h1");
+  BOOST_REQUIRE(dataChain.Add(input.string().c_str()));
+  KLOE::DataAccessWrapper dataAccess(dataChain, *logger, false, true, false);
+  BOOST_REQUIRE(dataAccess.Initialize());
+  BOOST_REQUIRE(dataAccess.Next());
+  BOOST_CHECK(!dataChain.GetTree()->GetBranchStatus("mother"));
   Controls::FileType type = Controls::FileType::DATA;
   KLOE::pm00 object;
   const auto run = [&](int job)
@@ -312,21 +325,23 @@ BOOST_AUTO_TEST_CASE(ks_tag_is_independent_of_kl_selection)
     BOOST_REQUIRE_EQUAL(InitialAnalysis_ks_pm_tag_kl_pm(chain, type, *logger, object, true, job), 0);
   };
   const fs::path dir = tmp / "output" / "DATA_TAG_KS_PM_NoSmearing";
-  const std::string prefix = "dk0_initial_analysis_TAG_KS_PM_NoSmearing_pi+pi-pi+pi-_";
+  const std::string prefix = "dk0_initial_analysis_TAG_KS_PM_NoSmearing_";
   run(1);
-  checkOutput(dir / (prefix + "DOUBLE_PICH_KL_CONTROL_SAMPLE_TAG_1.root"), {1, 2, 3, 4}, false);
+  checkOutput(dir / (prefix + "DOUBLE_PICH_KL_CONTROL_SAMPLE_TAG_1.root"), {1, 2, 3, 4});
 
   auto &active = config.hypothesisConfigs[KLOE::HypothesisCode::TAG_KS_PM];
   active.cuts.cutSet = KLOE::SelectionCode::DOUBLE_PICH_KL_CONTROL_SAMPLE_SIGNAL_FINAL_AFTER_TAG;
-  run(2);
-  checkOutput(dir / (prefix + "DOUBLE_PICH_KL_CONTROL_SAMPLE_SIGNAL_FINAL_AFTER_TAG_2.root"), {2}, true);
+  TChain signalSelectionChain("h1");
+  BOOST_REQUIRE(signalSelectionChain.Add(input.string().c_str()));
+  BOOST_CHECK_NE(InitialAnalysis_ks_pm_tag(signalSelectionChain, type, *logger, object, true, 2), 0);
+  BOOST_CHECK(!fs::exists(dir / (prefix + "DOUBLE_PICH_KL_CONTROL_SAMPLE_SIGNAL_FINAL_AFTER_TAG_2.root")));
 
   active.cuts.cutSet = KLOE::SelectionCode::DOUBLE_PICH_KL_CONTROL_SAMPLE_TAG;
-  active.modules.signalOnly = true;
+  active.modules.signalOnly = false;
   type = Controls::FileType::ALL_PHYS;
   run(3);
   const fs::path mc = tmp / "output" / "ALL_PHYS_TAG_KS_PM_NoSmearing" /
-      "mk0_initial_analysis_all_phys_TAG_KS_PM_NoSmearing_pi+pi-pi+pi-_DOUBLE_PICH_KL_CONTROL_SAMPLE_TAG_3.root";
+      "mk0_initial_analysis_all_phys_TAG_KS_PM_NoSmearing_DOUBLE_PICH_KL_CONTROL_SAMPLE_TAG_3.root";
   TFile mcFile(mc.string().c_str(), "READ");
   BOOST_REQUIRE(!mcFile.IsZombie());
   auto *mcTree = dynamic_cast<TTree *>(mcFile.Get("h1"));
@@ -376,13 +391,7 @@ BOOST_AUTO_TEST_CASE(ks_tag_is_independent_of_kl_selection)
   signalCut["cutType"] = "O"; signalCut["cutValue"] = 0.; signalCut["cutCondition"] = "<";
   std::ofstream((tmp / "cuts.json").string()) << cutsJson;
   run(5);
-  checkOutput(dir / (prefix + "DOUBLE_PICH_KL_CONTROL_SAMPLE_TAG_5.root"), {1, 2, 3, 4}, false);
-  active.cuts.cutSet = KLOE::SelectionCode::DOUBLE_PICH_KL_CONTROL_SAMPLE_SIGNAL_FINAL_AFTER_TAG;
-  run(6);
-  TFile rejected((dir / (prefix + "DOUBLE_PICH_KL_CONTROL_SAMPLE_SIGNAL_FINAL_AFTER_TAG_6.root")).string().c_str(), "READ");
-  auto *rejectedTree = dynamic_cast<TTree *>(rejected.Get("h1"));
-  BOOST_REQUIRE(rejectedTree);
-  BOOST_CHECK_EQUAL(rejectedTree->GetEntries(), 0);
+  checkOutput(dir / (prefix + "DOUBLE_PICH_KL_CONTROL_SAMPLE_TAG_5.root"), {1, 2, 3, 4});
 
   active.cuts.cutSet = KLOE::SelectionCode::DOUBLE_PICH_KL_CONTROL_SAMPLE_TAG;
   const auto originalPM = Utils::properties["variables"]["KinFit"]["PM"];
@@ -444,27 +453,28 @@ BOOST_AUTO_TEST_CASE(ks_tag_is_independent_of_three_pi0_signal)
     BOOST_REQUIRE(chain.Add(input.string().c_str()));
     BOOST_REQUIRE_EQUAL(InitialAnalysis_ks_pm_tag_kl_3pi0(chain, type, *logger, object, true, job), 0);
   };
-  const auto dir = tmp / "output" / "DATA_TAG_KS_PM_KL_3PI0_NoSmearing";
-  const std::string prefix = "dk0_initial_analysis_TAG_KS_PM_KL_3PI0_NoSmearing_3pi0_";
+  const auto dir = tmp / "output" / "DATA_TAG_KS_PM_NoSmearing";
+  const std::string prefix = "dk0_initial_analysis_TAG_KS_PM_NoSmearing_";
   run(1);
   TFile tagFile((dir / (prefix + "DOUBLE_PICH_KL_CONTROL_SAMPLE_TAG_1.root")).string().c_str(), "READ");
   BOOST_REQUIRE(!tagFile.IsZombie());
   auto *tagTree = dynamic_cast<TTree *>(tagFile.Get("h1"));
   BOOST_REQUIRE(tagTree);
-  BOOST_REQUIRE_EQUAL(tagTree->GetEntries(), 5);
-  Int_t nev = 0, pre = 0, six = 0, tag = 0, signalCuts = 0, pairing = 0;
+  BOOST_REQUIRE_EQUAL(tagTree->GetEntries(), 6);
+  Int_t nev = 0, pre = 0, six = 0, tag = 0, pairing = 0;
   Int_t triangleSixStatus = 0, fitThreePi0Status = 0, fourGammaStatus = 0, triangleStatus = 0;
   Int_t signalFitStatus = 0, omegaFitStatus = 0, neutralFitStatus = 0;
   Int_t ksTimeStatus = 0, klTimeStatus = 0;
+  Int_t klThreePi0TimeStatus = 0;
   Double_t ksTime = -999., klTime = -999., deltaTime = -999., fitChi2 = -999.;
+  Double_t klThreePi0Time = -999., deltaThreePi0Time = -999.;
   bool sawTriangleSix = false;
   std::vector<Int_t> *clusters = nullptr, *selected = nullptr, *triangleIndices = nullptr;
   std::vector<Double_t> *fitTrack = nullptr;
   tagTree->SetBranchAddress("nev", &nev);
-  tagTree->SetBranchAddress("signalPreselectionStatus", &pre);
+  tagTree->SetBranchAddress("KL3Pi0PreselectionStatus", &pre);
   tagTree->SetBranchAddress("neutralSixGammaStatus", &six);
   tagTree->SetBranchAddress("tagCutsStatus", &tag);
-  tagTree->SetBranchAddress("signalCutsStatus", &signalCuts);
   tagTree->SetBranchAddress("pairSixPi0Status", &pairing);
   tagTree->SetBranchAddress("triangleSixStatus", &triangleSixStatus);
   tagTree->SetBranchAddress("threePi0FitStatus", &fitThreePi0Status);
@@ -474,25 +484,32 @@ BOOST_AUTO_TEST_CASE(ks_tag_is_independent_of_three_pi0_signal)
   tagTree->SetBranchAddress("omegaFitStatus", &omegaFitStatus);
   tagTree->SetBranchAddress("neutralFitStatus", &neutralFitStatus);
   tagTree->SetBranchAddress("KSRecTimeStatus", &ksTimeStatus);
-  tagTree->SetBranchAddress("KLRecTimeStatus", &klTimeStatus);
+  tagTree->SetBranchAddress("KLPMRecTimeStatus", &klTimeStatus);
+  tagTree->SetBranchAddress("KL3Pi0RecTimeStatus", &klThreePi0TimeStatus);
   tagTree->SetBranchAddress("KSRecTimeCM", &ksTime);
-  tagTree->SetBranchAddress("KLRecTimeCM", &klTime);
+  tagTree->SetBranchAddress("KLPMRecTimeCM", &klTime);
+  tagTree->SetBranchAddress("KL3Pi0RecTimeCM", &klThreePi0Time);
   tagTree->SetBranchAddress("deltaTimeRecCM", &deltaTime);
+  tagTree->SetBranchAddress("deltaTime3Pi0RecCM", &deltaThreePi0Time);
   tagTree->SetBranchAddress("omegaFitChi2", &fitChi2);
   tagTree->SetBranchAddress("omegaFitTrack1", &fitTrack);
   tagTree->SetBranchAddress("neutralCluList", &clusters);
   tagTree->SetBranchAddress("g6takenSix", &selected);
   tagTree->SetBranchAddress("triangleSixIndices", &triangleIndices);
-  for (int i = 0; i < 5; ++i)
+  for (int i = 0; i < 6; ++i)
   {
     tagTree->GetEntry(i);
     BOOST_CHECK_EQUAL(nev, i + 1);
-    BOOST_CHECK_EQUAL(tag, 1); BOOST_CHECK_EQUAL(signalCuts, 0);
+    BOOST_CHECK_EQUAL(tag, 1);
     BOOST_CHECK_EQUAL(pre, i < 2 ? 2 : 1);
     if (ksTimeStatus == 1 && klTimeStatus == 1)
       BOOST_CHECK_SMALL(deltaTime - (klTime - ksTime), 1e-10);
     else
       BOOST_CHECK_EQUAL(deltaTime, -999.);
+    if (ksTimeStatus == 1 && klThreePi0TimeStatus == 1)
+      BOOST_CHECK_SMALL(deltaThreePi0Time - (klThreePi0Time - ksTime), 1e-10);
+    else
+      BOOST_CHECK_EQUAL(deltaThreePi0Time, -999.);
     if (omegaFitStatus != 1)
     {
       BOOST_CHECK_EQUAL(fitChi2, -999.);
@@ -504,8 +521,12 @@ BOOST_AUTO_TEST_CASE(ks_tag_is_independent_of_three_pi0_signal)
     if (i >= 3)
     {
       BOOST_CHECK_EQUAL(six, 1);
-      BOOST_CHECK_EQUAL(klTimeStatus, 1);
-      BOOST_CHECK(std::isfinite(klTime));
+      BOOST_CHECK_EQUAL(klThreePi0TimeStatus, 1);
+      BOOST_CHECK(std::isfinite(klThreePi0Time));
+      if (klTimeStatus == 1)
+        BOOST_CHECK(std::isfinite(klTime));
+      else
+        BOOST_CHECK_EQUAL(klTime, -999.);
       BOOST_CHECK_EQUAL(pairing, 1);
       BOOST_REQUIRE(clusters); BOOST_REQUIRE(selected);
       BOOST_CHECK_EQUAL(clusters->size(), i == 3 ? 6 : 7);
@@ -530,29 +551,16 @@ BOOST_AUTO_TEST_CASE(ks_tag_is_independent_of_three_pi0_signal)
   BOOST_CHECK_MESSAGE(sawTriangleSix, "Synthetic event should reach the six-photon combined fit");
   auto *tagCounts = dynamic_cast<TTree *>(tagFile.Get("BeforeTagCuts"));
   BOOST_REQUIRE(tagCounts);
-  BOOST_CHECK_EQUAL(tagCounts->GetEntries(), 5);
-  active.cuts.cutSet = KLOE::SelectionCode::KS_PM_TAG_KL_3PI0_SIGNAL_FINAL_AFTER_TAG;
-  run(2);
-  TFile signalFile((dir / (prefix + "KS_PM_TAG_KL_3PI0_SIGNAL_FINAL_AFTER_TAG_2.root")).string().c_str(), "READ");
-  BOOST_REQUIRE(!signalFile.IsZombie());
-  auto *signalTree = dynamic_cast<TTree *>(signalFile.Get("h1"));
-  BOOST_REQUIRE(signalTree);
-  BOOST_REQUIRE_EQUAL(signalTree->GetEntries(), 2);
-  signalTree->SetBranchAddress("nev", &nev);
-  signalTree->GetEntry(0); BOOST_CHECK_EQUAL(nev, 4);
-  signalTree->GetEntry(1); BOOST_CHECK_EQUAL(nev, 5);
-  auto *beforeSignal = dynamic_cast<TTree *>(signalFile.Get("BeforeSignalCuts"));
-  BOOST_REQUIRE(beforeSignal);
-  BOOST_CHECK_EQUAL(beforeSignal->GetEntries(), 5);
+  BOOST_CHECK_EQUAL(tagCounts->GetEntries(), 6);
   active.cuts.cutSet = KLOE::SelectionCode::DOUBLE_PICH_KL_CONTROL_SAMPLE_TAG;
-  active.modules.signalOnly = true;
+  active.modules.signalOnly = false;
   type = Controls::FileType::ALL_PHYS;
   run(3);
-  TFile mcFile((tmp / "output" / "ALL_PHYS_TAG_KS_PM_KL_3PI0_NoSmearing" /
-      "mk0_initial_analysis_all_phys_TAG_KS_PM_KL_3PI0_NoSmearing_3pi0_DOUBLE_PICH_KL_CONTROL_SAMPLE_TAG_3.root").string().c_str(), "READ");
+  TFile mcFile((tmp / "output" / "ALL_PHYS_TAG_KS_PM_NoSmearing" /
+      "mk0_initial_analysis_all_phys_TAG_KS_PM_NoSmearing_DOUBLE_PICH_KL_CONTROL_SAMPLE_TAG_3.root").string().c_str(), "READ");
   BOOST_REQUIRE(!mcFile.IsZombie());
   auto *mcTree = dynamic_cast<TTree *>(mcFile.Get("h1"));
-  BOOST_REQUIRE(mcTree); BOOST_REQUIRE_EQUAL(mcTree->GetEntries(), 5);
+  BOOST_REQUIRE(mcTree); BOOST_REQUIRE_EQUAL(mcTree->GetEntries(), 6);
   Int_t truth = 0, ksFlag = 0, neutralFlag = 0, generatedError = -1;
   std::vector<Double_t> *ksMc = nullptr, *klMc = nullptr;
   mcTree->SetBranchAddress("mctruth", &truth); mcTree->SetBranchAddress("hasKsPM", &ksFlag);
@@ -587,12 +595,10 @@ BOOST_AUTO_TEST_CASE(ks_tag_is_independent_of_three_pi0_signal)
   TFile tagWithChangedSignal((dir / (prefix + "DOUBLE_PICH_KL_CONTROL_SAMPLE_TAG_4.root")).string().c_str(), "READ");
   auto *unchanged = dynamic_cast<TTree *>(tagWithChangedSignal.Get("h1"));
   BOOST_REQUIRE(unchanged);
-  BOOST_CHECK_EQUAL(unchanged->GetEntries(), 5);
+  BOOST_CHECK_EQUAL(unchanged->GetEntries(), 6);
   active.cuts.cutSet = KLOE::SelectionCode::KS_PM_TAG_KL_3PI0_SIGNAL_FINAL_AFTER_TAG;
-  run(5);
-  TFile noSignal((dir / (prefix + "KS_PM_TAG_KL_3PI0_SIGNAL_FINAL_AFTER_TAG_5.root")).string().c_str(), "READ");
-  auto *empty = dynamic_cast<TTree *>(noSignal.Get("h1"));
-  BOOST_REQUIRE(empty);
-  BOOST_CHECK_EQUAL(empty->GetEntries(), 0);
+  TChain invalidSelection("h1");
+  BOOST_REQUIRE(invalidSelection.Add(input.string().c_str()));
+  BOOST_CHECK_NE(InitialAnalysis_ks_pm_tag(invalidSelection, type, *logger, object, true, 5), 0);
   setenv("KLOE_PROPERTIES_PATH", source.string().c_str(), 1);
 }

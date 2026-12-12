@@ -64,84 +64,53 @@ export ANALYSIS_CONFIG_FILE=analysis_config.json
 
 This rebuilds the project (Release) and runs `./bin/KLSPM00 <file_list.txt>` from the `build/` directory. `<file_list.txt>` lists the input ROOT files for the `TChain`.
 
-### Initial analysis: KS charged tag and KL charged signal
+### Initial analysis: inclusive KS charged tag
 
 Set `ANALYSIS_CONFIG_FILE=analysis_config_MC_ks_pm_tag.json`, enable
 `flags.initialAnalysisExec.flag`, and select **4** in the initial-analysis
-menu. The active hypothesis must be `TAG_KS_PM`. Use
-`DOUBLE_PICH_KL_CONTROL_SAMPLE_TAG` for the tag sample or
-`DOUBLE_PICH_KL_CONTROL_SAMPLE_SIGNAL_FINAL_AFTER_TAG` for the additional KL
-selection. Both use the separately configured KS tag cuts; only the second
-applies the signal cuts. The supplied mass windows (±2.427 MeV for each
-kaon) are provisional, copied from an existing charged-mass cut, not
-validated for this control sample.
+menu. The active hypothesis must be `TAG_KS_PM`, with
+`DOUBLE_PICH_KL_CONTROL_SAMPLE_TAG` as its selection. The older
+`analysis_config_MC_ks_pm_tag_kl_3pi0.json` filename remains available as a
+configuration alias. This produces one tagged sample with both KL signal
+reconstruction pipelines, rather than separate charged and neutral samples.
 
-The flow collects neutral clusters with energy >= 20 MeV without requiring
-any minimum number. `chargedVtxList` contains one-based vertex indices with
-`QuaLv = ±1` and exactly two oppositely signed nonzero-curvature tracks; the
-input `QuaLv` branch is required. The tag requires at least one such vertex,
-reconstructs KS at the smallest 3D distance from the interaction point, and
-applies KS-only tag cuts. There is no absolute KS distance limit. After the
-tag, KL is reconstructed from the remaining listed vertices, selecting the
-mass closest to the neutral-kaon mass. The full selection requires at least
-two listed vertices, a KL candidate and the signal cuts. In tag mode KL is
-attempted when possible but cannot reject the event. `signalOnly` is an
-independent, explicitly enabled MC-truth filter.
+The flow collects neutral clusters with energy >= 20 MeV, without imposing a
+minimum on the inclusive sample. `chargedVtxList` contains one-based vertex
+indices with `QuaLv = ±1` and exactly two oppositely signed
+nonzero-curvature tracks; the input `QuaLv` branch is required. The tag needs
+at least one such vertex, reconstructs KS at the smallest 3D distance from
+the interaction point, and applies KS-only tag cuts. After a successful tag,
+both signal pipelines run independently:
 
-Boost, IP, Qmiss and the optional PM kinematic fit are evaluated separately
-for KS and KL. Fit failures do not themselves reject events; a cut on an
-unavailable result fails. Supported tag cuts are `InvMassKch`, `QmissKS`,
-and `Chi2PMKSKinFit`. Signal cuts additionally support `InvMassKch2`,
-`QmissKL`, and `Chi2PMKLKinFit`. The example enables `chargedKinFit` and
-`kaonProperTimes`; smearing is not supported. The PM fit uses legacy track,
-vertex and Bhabha uncertainties and needs physics validation. Qmiss follows
-the repository convention `sqrt(Emiss² + |Pmiss|²)`.
+* KL→π⁺π⁻ requires at least two listed charged vertices and reconstructs the
+  best-mass remaining vertex, excluding the KS vertex. It then evaluates
+  boost, IP, Qmiss and the optional PM fit.
+* KL→3π⁰ requires at least six unassociated clusters for its neutral
+  preselection, chooses six for 6γ reconstruction, and then runs enabled
+  pairings, triangles and fits.
 
-The selected `h1` tree stores separate KS/KL candidates, fits and stage
-statuses. Times are in units of τS; rec/boost times use `ipKS`, fit times use
-`ipPMFitKS`, and `deltaTime*` is KL minus KS. Only same-variant rec/rec,
-boost/boost and fit/fit differences are provided. With MC classification,
-truth flags are annotations, and `Kchmc`/`Knemc` represent KS/KL for
-`mctruth == 7`. Optional `BeforePreselection`, `BeforeTagCuts` and
-`BeforeSignalCuts` snapshots and the unweighted `EventCounts` tree document
-the flow; see [ANALYSIS_STATUS_GLOSSARY.md](ANALYSIS_STATUS_GLOSSARY.md).
+Neither signal preselection, candidate reconstruction, nor signal cuts remove
+events from this inclusive `h1`; only the KS tag selection does. Signal cuts
+are therefore applied offline using the stored variables and stage statuses.
+`signalOnly` and momentum smearing are rejected by this inclusive producer;
+the supplied configuration keeps them disabled. The supplied charged-mass windows are
+provisional and have not been validated for this control sample.
 
-### Initial analysis: KS charged tag and KL 3pi0 signal
+The `TAG_KS_PM` configuration enables charged/neutral fits, pairings,
+triangles and proper-time calculations. Fit failures and alternative
+reconstruction failures are recorded in statuses but do not reject the tag.
+The PM fit uses legacy track, vertex and Bhabha uncertainties and needs
+physics validation. Times are in units of τS; rec/boost times use `ipKS`,
+fit times use `ipPMFitKS`, and `deltaTime*` means KL minus KS.
+MC truth flags are annotations; DATA output retains the same MC branches with
+zero/empty values while MC input branches are not read when classification
+is disabled.
 
-Set `ANALYSIS_CONFIG_FILE=analysis_config_MC_ks_pm_tag_kl_3pi0.json` and
-select **5** in the initial-analysis menu. The KS tag is the same independent
-charged-vertex selection and KS cut set as option 4. In the example the
-selection is `DOUBLE_PICH_KL_CONTROL_SAMPLE_TAG`: `h1` contains every tagged
-event, including events with fewer than six clusters or failed neutral
-reconstruction. The separate `signalOnly` flag is an optional MC truth filter.
-
-After the tag, neutral preselection requires at least six unassociated
-clusters with energy >= 20 MeV. Independent 6γ reconstruction chooses six
-clusters; no upper multiplicity cut is applied. Additional reconstruction,
-pairings and enabled fits are diagnostic and cannot reject the tag. Select
-`KS_PM_TAG_KL_3PI0_SIGNAL_FINAL_AFTER_TAG` to require neutral preselection,
-successful 6γ reconstruction and the separate configured signal cuts.
-The supplied signal cuts use the existing 3π⁰ 6γ-error limit 2000 and a mass
-window of ±120 MeV around `mK0 - 17.2374 MeV`; together with the existing
-KS mass window these are starting assumptions, not validated cuts.
-
-The optional four-photon trilateration, selected/all-cluster triangle, 6γ
-triangle, π⁰/ω pairings, PM, neutral, ω, 4γ signal and combined 3π⁰ fits are
-controlled by the module flags. The six-photon triangle and combined fit use
-the same six clusters chosen by independent 6γ reconstruction. The 4γ and ω
-fits are alternative-hypothesis diagnostics, not the KL→3π⁰ fit. The ω fit
-uses the chosen KS vertex for its charged tracks and the measured Bhabha
-vertex as its interaction-point input. The combined 3π⁰ fit uses the
-configured neutral-vertex errors; the supplied values and fit uncertainties
-require physics validation.
-
-In the tag tree `signalPreselectionStatus`, `neutralSixGammaStatus` and the
-other stage statuses allow offline studies without applying signal cuts to
-the tag. `g6takenSix` contains one-based cluster numbers;
-`triangleSixIndices` and `g6takenSixFourTaken` index the neutral-cluster
-list from zero. MC cluster matching has independent statuses and does not
-reject an event. Times, snapshots, `EventCounts` and error conventions are
-described in [ANALYSIS_STATUS_GLOSSARY.md](ANALYSIS_STATUS_GLOSSARY.md).
+The shared flow is extended by implementing `KsTagSignalPipeline` and
+registering the new pipeline alongside the charged-PM and 3π⁰ pipelines.
+Optional snapshots and the unweighted `EventCounts` tree document the tag
+flow; branch/status details are in
+[ANALYSIS_STATUS_GLOSSARY.md](ANALYSIS_STATUS_GLOSSARY.md).
 
 ### Initial analysis: 3pi0 tag
 

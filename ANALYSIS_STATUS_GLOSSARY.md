@@ -179,86 +179,68 @@ KL oraz KS: `tLAB/τS = L E/(p c τS)`, `tproper/τS = L m/(p c τS)`.
 To estymata zakładająca prostoliniowy lot, a nie odczyt rzeczywistych czasów
 wierzchołków z generatora. Należy ją zweryfikować fizycznie na MC.
 
-## Tag KS→π⁺π⁻ i sygnał KL→π⁺π⁻
+## Inkluzywny tag KS→π⁺π⁻ z rekonstrukcjami KL
 
-Potok `InitialAnalysis_ks_pm_tag_kl_pm` używa tych samych kodów statusu co
-powyżej, ale osobnych nazw etapów: `neutralClusters`, `chargedInputs`,
-`tagPreselection`, `tagCuts`, `signalPreselection`, `signalCuts`, a dla obu
-stron `KSCandidate`/`KLCandidate`, `KSBoost`/`KLBoost`, `KSIP`/`KLIP`,
-`KSQmiss`/`KLQmiss`, `KSPMFit`/`KLPMFit` i `KSPMFitPulls`/`KLPMFitPulls`.
-Każda nazwa ma gałęzie `Status` i `Error`. Fit o statusie `ERROR` nie daje
-wyniku; kontrola pulli jest osobna. `signalCutsStatus` pozostaje `NOT_RUN`
-w trybie samego tagu.
+Menu **4** uruchamia jeden potok KS-tag. Używa `TAG_KS_PM` i
+`DOUBLE_PICH_KL_CONTROL_SAMPLE_TAG`; sygnał nie ma osobnego trybu wyboru,
+który zmieniałby zawartość próbki. Po przejściu KS tagu zawsze uruchamiane
+są niezależne pipeline’y KL→π⁺π⁻ i KL→3π⁰. Niepowodzenie ich preselekcji,
+kandydata ani fitu nie odrzuca zdarzenia z `h1`. Można więc badać cięcia
+sygnałowe offline na gałęziach i statusach. `signalOnly` i smearing są
+odrzucane przez ten inkluzywny producent, aby nie zmniejszyć próbki tagowej.
 
-`h1` zawiera zdarzenia po tagu, a w trybie pełnej selekcji także po KL.
-`BeforePreselection`, jeśli włączone, zapisuje zdarzenia przed filtrem
-`signalOnly` i preselekcją tagu, z już obliczoną listą i statusem.
-`BeforeTagCuts` zapisuje zdarzenia z kandydatem KS przed jego cięciami.
-`BeforeSignalCuts` występuje tylko w trybie pełnej selekcji, po tagu i
-przed odrzuceniem przez preselekcję lub cięcia KL. W snapshotach status
-przyszłych cięć to `NOT_RUN`: nie są one zapisem decyzji każdego cięcia dla
-każdego zdarzenia.
+Wspólne statusy tagu to `neutralClusters`, `chargedInputs`,
+`tagPreselection`, `tagCuts` oraz etapy KS: `KSCandidate`, `KSBoost`,
+`KSIP`, `KSQmiss`, `KSPMFit` i `KSPMFitPulls`. Każdy etap ma gałęzie
+`Status` i `Error`. Preselekcja tagu wymaga co najmniej jednego wierzchołka
+`chargedVtxList`; rekonstrukcja KS wybiera wierzchołek najbliższy IP.
+`BeforePreselection` i `BeforeTagCuts` są opcjonalnymi snapshotami. Nie ma
+`BeforeSignalCuts`, bo sygnałowe cięcia nie są wykonywane w tym producencie.
 
-`EventCounts` zawiera nieważone liczniki według pliku wejściowego i
-kategorii Data, MC oraz, po klasyfikacji, `mctruth` i flag MC. Etapy obejmują
-`input`, `afterSignalOnly`, `tagPreselection`, `tagCandidate`, kolejne
-`tagCut/<cutId>`, `tagCuts`, `signalPreselection`, `signalCandidate`,
-`signalCut/<cutId>` i `selected`. Liczniki pojedynczych cięć oznaczają
-przejście całego prefiksu cięć, nie niezależną wydajność cięcia. Brak
-wiersza oznacza brak naliczeń w danym fragmencie.
+Pipeline KL→π⁺π⁻ zapisuje `KLPMPreselection`, `KLPMCandidate`,
+`KLPMBoost`, `KLPMIP`, `KLPMQmiss`, `KLPMFit`, `KLPMFitPulls` oraz
+statusy czasów `KLPMRecTime`, `KLPMBoostTime`, `KLPMFitTime`. Zachowano też
+aliasy części gałęzi bez sufiksu `PM`, np. `KLCandidate`, `KLPMFit`,
+`KchrecKL`, `KchrecKLPM`, `vtakenKL` i `vtakenKLPM`. Preselekcja wymaga co
+najmniej dwóch wierzchołków naładowanych; kandydat KL wybierany jest z
+pozostałych po wyłączeniu wierzchołka KS. `KchrecKLPM` to pęd kandydata
+naładowanego KL, a statusy jego etapów nie są wymaganiami tagu.
 
-`chargedVtxList` jest jednoindeksowa i ogranicza wybór zarówno KS, jak i KL;
-`vtakenKS` i `vtakenKL` zachowują konwencję indeksów rekonstrukcji.
-Statusy czasów `KSRecTime`, `KSBoostTime`, `KSFitTime` i odpowiedniki KL
-warunkują użycie ich gałęzi `LAB` i `CM`. Niedostępne czasy i różnice mają
-wartość `-999`. Różnice odpowiadają KL minus KS, przy wspólnym `ipKS` dla
-wariantów rec/boost oraz `ipPMFitKS` dla fit/fit. Są wyrażone w τS, nie w ns.
-
-## Tag KS→π⁺π⁻ i sygnał KL→3π⁰
-
-Menu **5** używa tego samego tagu KS, ale po tagu próbuje neutralnej
-rekonstrukcji. W trybie tagowym `h1` zawiera wszystkie zdarzenia po tagu:
-`signalPreselectionStatus` może być `FAILED`, a `neutralSixGammaStatus`
-może być `NOT_RUN` lub `ERROR`. Nie filtrują one tagu. W trybie pełnej
-selekcji wymagane są preselekcja, rozwiązanie 6γ i osobne cięcia sygnału.
-W obu trybach opcjonalne fity i parowania nie odrzucają zdarzeń.
-
+Pipeline KL→3π⁰ zapisuje `KL3Pi0Preselection` i etapy neutralne:
 `neutralPreselection`, `neutralSixGamma`, `neutralFourGammaFit`,
 `neutralSixGammaWithFourTaken`, `triangleSelected`, `triangleAll`,
-`triangleSix`, `trianglePMFit`, `signalFit`, `threePi0Fit`, `omegaFit` i
-`neutralFit` mają osobne gałęzie `Status`/`Error`. Nieudane wyniki fitów
-mają puste wektory i χ² `-999`; statusy pulli są osobne. Parowania mają
-gałęzie `pair...Status`, `pair...Indices`, `pair...PionN` i ewentualnie
-`pair...Omega`. Indeksy parowania odnoszą się do odpowiedniej tablicy
-fotonów. `triangleSixIndices` i `g6takenSixFourTaken` są indeksami
-zero-based w `neutralCluList`; `g6takenSix` to numery klastrów od 1.
-Triangle 6γ używa dokładnie szóstki wybranej przez niezależną rekonstrukcję
-6γ, także dla więcej niż sześciu klastrów wejściowych.
+`triangleSix`, `trianglePMFit`, `signalFit`, `threePi0Fit`, `omegaFit`,
+`neutralFit`, ich statusy pulli, dopasowania truth oraz parowania
+`pair...`. Preselekcja neutralna wymaga co najmniej sześciu nieprzypisanych
+klastrów. `g6takenSix` zawiera jednobazowe numery klastrów;
+`triangleSixIndices` i `g6takenSixFourTaken` indeksują `neutralCluList`
+od zera. Triangle 6γ używa dokładnie szóstki z niezależnej rekonstrukcji
+6γ. Nieudane fity mają status błędu i nie powinny być interpretowane jako
+wyniki; wartości liczbowe są nieważne przy statusie innym niż `PASSED`.
+Pominięte, nieaktywne etapy mogą mieć `NOT_RUN`.
 
-`neutralSixGammaTruthMatch`, `neutralFourGammaTruthMatch` oraz
-`neutralSixFourTakenTruthMatch` opisują oddzielne dopasowanie klastrów do
-MC. Brak lub niespójność asocjacji daje `ERROR` i log, ale nie unieważnia
-rekonstrukcji ani tagu. `goodClustersSix` i odpowiedniki zawierają
-jednoindeksowe numery dopasowanych klastrów tylko przy udanym dopasowaniu.
-W MC o `mctruth == 4` `generatedPhotonsStatus == 1` oznacza sześć dostępnych
-generowanych fotonów π⁰; `photonMC1`–`photonMC6` zawierają czteropędy.
-W innych kanałach status jest `NOT_RUN`. Flagi truth pozostają adnotacjami.
+`EventCounts` zawiera nieważone liczniki według pliku i kategorii. Etapy
+obejmują `input`, `afterSignalOnly`, `tagPreselection`, `tagCandidate`,
+kolejne `tagCut/<cutId>`, `tagCuts`, a osobno dla każdego pipeline’u
+`signal/<name>/preselection` i `signal/<name>/candidate`, oraz `selected`.
+Nie ma liczników `signalCut/*`, bo sygnałowe cięcia nie są stosowane.
+Licznik cięcia tagu oznacza przejście całego prefiksu cięć, nie niezależną
+wydajność pojedynczego cięcia. `h1` zawiera wszystkie zdarzenia po cięciach
+tagu; `selected` jest w tym flow równoważne przejściu tagu.
 
-`KSRecTime`, `KSBoostTime` i `KSFitTime` opisują stronę KS, przy czym
-ostatni używa fitu PM. `KLRecTime` używa niezależnej rekonstrukcji 6γ,
-`KLLorTime` pędu φ minus boost KS, a `KLTriangleSixTime` wyniku triangle 6γ.
-`KSCombinedFitTime` i `KLCombinedFitTime` korzystają z wyniku wspólnego
-fitu 3π⁰ i jego IP. `deltaTimeRec`, `deltaTimeBoostLor` i
-`deltaTimeCombinedFit` (z sufiksami `CM`/`LAB`) oznaczają KL minus KS.
-Czasy mają jednostki τS, a nieudane lub niewykonane wyniki wynoszą `-999`.
-W MC czasy `KaonKSTimeCMMC` i `KaonKLTimeCMMC` są dostępne dla
-sklasyfikowanego `mctruth == 4`.
+`KSRecTime`, `KSBoostTime`, `KSFitTime` i analogiczne gałęzie KL warunkują
+użycie czasów `LAB`/`CM`; nieudane lub niedostępne czasy mają wartość
+`-999`. `deltaTimeRec`, `deltaTimeBoost`, `deltaTimeFit` (oraz jawne aliasy
+`deltaTimePMRec`, `deltaTimePMBoost`, `deltaTimePMFit`) opisują KL→π⁺π⁻.
+`deltaTime3Pi0Rec`, `deltaTimeBoostLor` i `deltaTimeCombinedFit` opisują
+odpowiednie warianty KL→3π⁰. Gałęzie mają sufiksy `CM`/`LAB`, oznaczają KL
+minus KS i są wyrażone w τS. Warianty PM używają `ipKS` dla rec/boost oraz
+`ipPMFitKS` dla fit/fit. Neutralne alternatywy mają osobne czasy
+`KL3Pi0...`. `Kchmc`/`Knemc`, flagi truth i `photonMC*` są
+adnotacjami MC; dla DATA zachowane są wyjściowe gałęzie z pustymi lub
+zerowymi wartościami, bez odczytu wejściowych gałęzi MC.
 
-`BeforePreselection` poprzedza filtr MC i tag; `BeforeTagCuts` poprzedza
-cięcia KS. `BeforeSignalCuts` jest zapisywany tylko w trybie pełnej selekcji
-i obejmuje zdarzenia po tagu, również te bez preselekcji lub rozwiązania
-6γ. `EventCounts` zlicza osobno `tagPreselection`, `tagCandidate`, `tagCut/*`,
-`tagCuts`, `signalPreselection`, `signalCandidate`, `signalCut/*` i
-`selected`; liczniki cięć odnoszą się do kolejnych prefiksów. W trybie
-tagowym cięcia sygnału nie są wykonywane i nie są tam zliczane: ich
-wydajność można badać offline na `h1`.
+Aby dodać kolejny kanał KL, zaimplementuj `KsTagSignalPipeline` w osobnym
+module i zarejestruj go w koordynatorze. Pipeline dostaje kopię wejść
+naładowanych, więc modyfikacje jednego kanału nie powinny wpływać na
+pozostałe.

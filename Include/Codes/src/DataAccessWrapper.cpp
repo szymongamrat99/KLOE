@@ -4,6 +4,7 @@
 #include <TObjArray.h>
 #include <iostream>
 #include <algorithm>
+#include <set>
 #include <type_traits>
 
 using namespace KLOE;
@@ -11,9 +12,20 @@ using namespace KLOE;
 // Definicja static const zmiennej
 const Int_t DataAccessWrapper::kMaxArraySize;
 
+namespace
+{
+bool IsMCVariable(const TString &key)
+{
+  static const std::set<TString> keys = {
+      "nclumc", "ntmc", "nvtxmc", "vtxmc", "pidmc", "mother", "kine", "kinmom",
+      "pnum1", "pnum2", "pnum3", "xvmc", "yvmc", "zvmc", "pxmc", "pymc", "pzmc"};
+  return keys.count(key) != 0;
+}
+}
+
 DataAccessWrapper::DataAccessWrapper(TChain &chain, ErrorHandling::ErrorLogs &logger,
-                                     Bool_t useTTreeReader, Bool_t readVertexQuality)
-    : fChain(chain), fLogger(logger), fUseTTreeReader(useTTreeReader)
+                                     Bool_t useTTreeReader, Bool_t readVertexQuality, Bool_t readMC)
+    : fChain(chain), fLogger(logger), fUseTTreeReader(useTTreeReader), fReadMC(readMC)
 {
   if (readVertexQuality)
     fVariableConfig.AddVariable("qualv", VariableConfig::VariableInfo("QuaLv", "QuaLv", "Int_t", true, "nv"));
@@ -21,6 +33,8 @@ DataAccessWrapper::DataAccessWrapper(TChain &chain, ErrorHandling::ErrorLogs &lo
   // Inicjalizacja map dla v1/v2 arrays (SetBranchAddress)
   for (const auto &key : fVariableConfig.GetAllKeys())
   {
+    if (!fReadMC && IsMCVariable(key))
+      continue;
     const auto *info = fVariableConfig.GetVariableInfo(key);
     if (info && info->isArray)
     {
@@ -100,6 +114,28 @@ Bool_t DataAccessWrapper::Next()
   // Sprawdź czy zmienił się plik i zaktualizuj wersję
   FileVersion previousVersion = fCurrentFileVersion;
   TString previousFile = GetCurrentFileName();
+
+  if (fChain.LoadTree(fCurrentEntry) < 0)
+  {
+    ErrorHandling::ErrorCodes code = ErrorHandling::ErrorCodes::ENTRY_READ_FAIL;
+    LOG_EVENT(fLogger, code, "", ErrorHandling::LogFiles::LogType::ERROR);
+    return false;
+  }
+  if (!fReadMC && fMCDisabledTreeNumber != fChain.GetTreeNumber())
+  {
+    fChain.GetTree()->SetBranchStatus("*", false);
+    for (const auto &key : fVariableConfig.GetAllKeys())
+    {
+      if (IsMCVariable(key))
+        continue;
+      const auto *info = fVariableConfig.GetVariableInfo(key);
+      UInt_t found = 0;
+      fChain.GetTree()->SetBranchStatus(info->nameV1, true, &found);
+      if (info->nameV2 != info->nameV1)
+        fChain.GetTree()->SetBranchStatus(info->nameV2, true, &found);
+    }
+    fMCDisabledTreeNumber = fChain.GetTreeNumber();
+  }
 
   // NAJPIERW załaduj entry do chain'a
   Int_t bytesRead = fChain.GetEntry(fCurrentEntry);
@@ -222,6 +258,8 @@ Bool_t DataAccessWrapper::InitializeTreeReader()
     // Inicjalizuj wszystkie zmienne skalarne i tablice dla v2
     for (const auto &key : fVariableConfig.GetAllKeys())
     {
+      if (!fReadMC && IsMCVariable(key))
+        continue;
       const auto *info = fVariableConfig.GetVariableInfo(key);
       if (!info)
         continue;
@@ -296,6 +334,8 @@ Bool_t DataAccessWrapper::ReinitializeTreeReader()
     // Reinicjalizuj wszystkie zmienne skalarne i tablice dla v2
     for (const auto &key : fVariableConfig.GetAllKeys())
     {
+      if (!fReadMC && IsMCVariable(key))
+        continue;
       const auto *info = fVariableConfig.GetVariableInfo(key);
       if (!info)
         continue;
@@ -363,6 +403,8 @@ Bool_t DataAccessWrapper::InitializeBranchAddress()
     // Inicjalizuj wszystkie zmienne dla v1 i v2 (gdy TTreeReader wyłączony)
     for (const auto &key : fVariableConfig.GetAllKeys())
     {
+      if (!fReadMC && IsMCVariable(key))
+        continue;
       const auto *info = fVariableConfig.GetVariableInfo(key);
       if (!info)
         continue;

@@ -1,7 +1,7 @@
 {
   "metadata": {
     "version": "1.0",
-    "description": "KS -> pi+pi- tag and KL -> 3pi0 signal"
+    "description": "Legacy config name: inclusive KS -> pi+pi- tag with both KL signal reconstructions"
   },
   "runMode": "FULL",
   "hypothesis": {
@@ -11,7 +11,7 @@
   "hypothesisConfigs": {
     "TAG_KS_PM": {
       "enabled": true,
-      "description": "phi -> KS KL, KS -> pi+pi-, KL -> 3pi0",
+      "description": "Legacy config name for the inclusive KS -> pi+pi- tagged sample",
       "signal": 4,
       "modules": {
         "classifyMCVariables": true,
