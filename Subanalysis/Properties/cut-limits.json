@@ -2,6 +2,16 @@
   "analysisCode": 4,
   "analysisDescription": "This analysis applies cuts for the KS->pi+pi- decay and tag KL->3pi0 control sample",
   "listOfCuts": {
+    "SIGNAL_FULL": [
+      {
+        "order": 0,
+        "cutDescription": "Charged-pion kaon mass around mK0",
+        "cutId": "InvMassKch",
+        "cutType": "T",
+        "cutValue": 2.673,
+        "cutCondition": "<="
+      }
+    ],
     "KS_PM_TAG_KL_3PI0_SIGNAL_FINAL_AFTER_TAG": [
       {
         "order": 0,

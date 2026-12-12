@@ -112,6 +112,51 @@ Optional snapshots and the unweighted `EventCounts` tree document the tag
 flow; branch/status details are in
 [ANALYSIS_STATUS_GLOSSARY.md](ANALYSIS_STATUS_GLOSSARY.md).
 
+### Initial analysis: full signal
+
+Set `ANALYSIS_CONFIG_FILE=analysis_config_SIGNAL_FULL.json`, enable initial
+analysis and select **5** (SIGNAL_FULL) in its menu. The active hypothesis is
+`SIGNAL`. Preselection requires at least four unassociated clusters with
+energy >= 20 MeV and a charged vertex with two opposite-curvature tracks.
+Neither side is assumed to be KS or KL.
+
+The configured flow runs charged ππ, πe and πμ hypotheses, 4γ trilateration,
+6γ reconstruction, triangles, pairings and the enabled kinematic fits.
+TriangleSix uses the six-cluster solution containing the four clusters from
+trilateration; a failed 6γ reconstruction does not itself reject an event.
+Each reconstruction has `*Status`/`*Error` branches: status 0 means not run,
+1 passed, 2 failed and 3 error. Check the relevant status before using its
+output. Fit success and physics performance still require validation on real
+samples.
+
+`h1` contains events passing preselection and the configured `SIGNAL_FULL`
+cuts in `cut-limits.json`. Optional `output.saveBeforePreselection` and
+`output.saveBeforeCuts` snapshots retain earlier stages. In the latter,
+`signalCut_<cutId>Passed` is the independent result of each cut; -1 means
+not evaluated. `output.requiredStatuses` lists stage names (e.g.
+`"signalFit"`, `"chargedPMFit"`) whose `<name>Status` must be 1 (PASSED).
+Each is checked right after its reconstruction phase; a failing event is
+dropped immediately (the remaining reconstruction, cuts and `BeforeCuts`
+snapshot are skipped), so it never enters `h1`. `EventCounts` records
+`requiredStatus/<name>` (passed so far), `requiredStatusFailed/<name>` (first
+failing stage), `notReachedCuts/<stage>` (every event that ended before the
+cuts, including failed preselection: `neutralPreselection`, `chargedInputs`,
+`chargedPreselection`), sequential cut counts and `selected` (events written to
+`h1`); cut statistics cover only events that reached the cuts. Branch names follow `initanalysis_full` (e.g.
+`Kchrec`, `trk1`, `Bpx`, `ParamSignalFit`). The producer
+currently accepts simple, uniquely named cuts with registered getters;
+complex, conditional and background-rejection group cuts are rejected at
+startup. The supplied mass cut is provisional.
+
+Times are in units of τS and `deltaTime*` is charged minus neutral.
+Regeneration-specific physical times are stored separately as
+`*MCPhysical`, accounting for the parent KL and regenerated KS segments;
+the ordinary `*MC` times use the direct IP-to-decay convention. DATA keeps
+MC output branches but does not read the MC input branches. The omega fit
+uses the closest charged vertex as its omega vertex and the Bhabha vertex
+as its IP input, rather than reproducing the legacy swapped vertex inputs.
+Momentum smearing and `signalOnly` are not supported in this producer.
+
 ### Initial analysis: 3pi0 tag
 
 For the full initial-analysis flow with a neutral 3pi0 tag, select

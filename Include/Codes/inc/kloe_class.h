@@ -695,6 +695,7 @@ namespace KLOE
         case SelectionCode::DOUBLE_PICH_KL_CONTROL_SAMPLE_TAG: return "DOUBLE_PICH_KL_CONTROL_SAMPLE_TAG";
         case SelectionCode::DOUBLE_PICH_KL_CONTROL_SAMPLE_SIGNAL_FINAL_AFTER_TAG: return "DOUBLE_PICH_KL_CONTROL_SAMPLE_SIGNAL_FINAL_AFTER_TAG";
         case SelectionCode::KS_PM_TAG_KL_3PI0_SIGNAL_FINAL_AFTER_TAG: return "KS_PM_TAG_KL_3PI0_SIGNAL_FINAL_AFTER_TAG";
+        case SelectionCode::SIGNAL_FULL: return "SIGNAL_FULL";
         case SelectionCode::CUSTOM_SELECTION: return "CUSTOM_SELECTION";
         case SelectionCode::INVALID: return "INVALID";
         default: return "UNKNOWN";

@@ -4,6 +4,7 @@
 #include <AnalysisManager.h>
 #include <neutralKinFit.h>
 #include <omegaKinFit.h>
+#include <functional>
 #include <map>
 #include <memory>
 
@@ -19,7 +20,8 @@ public:
   };
   KsTagThreePi0(AnalysisSegments &segments, KLOE::BaseKinematics &base,
                 const KLOE::DataAccessWrapper &data, KLOE::pm00 &obj, ErrorHandling::ErrorLogs &logger,
-                const KLOE::AnalysisConfig::HypothesisModules &modules);
+                const KLOE::AnalysisConfig::HypothesisModules &modules,
+                Int_t minimumNeutralClusters = 6, bool triangleSixUsesFourTaken = false);
 
   const char *name() const override { return "KL3Pi0"; }
   void reset() override;
@@ -28,15 +30,25 @@ public:
                           const StageResult &ksBoostStage, const std::vector<Double_t> &ksBoost,
                           const StageResult &ksIpStage, const std::vector<Double_t> &ksIp,
                           const ChargedFitResult &ksFit, const StageResult &neutralClusters) override;
+  StageResult reconstruct(ChargedInputs &inputs, const ChargedCandidate &charged,
+                          const StageResult &boostStage, const std::vector<Double_t> &boost,
+                          const StageResult &ipStage, const std::vector<Double_t> &ip,
+                          const ChargedFitResult &fit, const StageResult &neutralClusters,
+                          const ChargedCandidate &omegaCandidate);
   StageResult preselection() const override { return stages.preselection; }
   StageResult candidate() const override { return stages.sixGamma; }
   Double_t bestError() const { return _base.bestError; }
   void reconstructCombined(const ChargedCandidate &ks, const StageResult &boostStage,
                            const std::vector<Double_t> &boost, const StageResult &ipStage,
-                           const std::vector<Double_t> &ip, const ChargedFitResult &pmFit);
+                           const std::vector<Double_t> &ip, const ChargedFitResult &pmFit,
+                           const ChargedCandidate *omegaCandidate = nullptr);
   void addOutput(std::map<std::string, Int_t> &ints, std::map<std::string, Double_t> &floats,
                  std::map<std::string, std::vector<Int_t>> &intArrays,
                  std::map<std::string, std::vector<Double_t>> &floatArrays, bool savePulls) const override;
+
+  // Optional hook called after each reconstruction phase (2 six-gamma, 3 four-gamma, 4 triangles,
+  // 5 omega/neutral fits, 6 signal fit, 7 three-pi0 fit); returning true stops the remaining phases.
+  std::function<bool(int)> stopAfterPhase;
 
   NeutralStageResults stages;
   StageResult fourGammaPulls;
@@ -55,12 +67,15 @@ public:
   Double_t klCombinedTimeLAB = -999., klCombinedTimeCM = -999.;
 
 private:
+  bool stop(int phase) const { return stopAfterPhase && stopAfterPhase(phase); }
   AnalysisSegments &_segments;
   KLOE::BaseKinematics &_base;
   const KLOE::DataAccessWrapper &_data;
   KLOE::pm00 &_obj;
   ErrorHandling::ErrorLogs &_logger;
   KLOE::AnalysisConfig::HypothesisModules _modules;
+  Int_t _minimumNeutralClusters;
+  bool _triangleSixUsesFourTaken;
   KLOE::NeutralReconstruction _neutral;
   std::unique_ptr<KLOE::TrilaterationReconstructionKinFit> _trilateration;
   std::unique_ptr<KLOE::SignalKinFit> _signalFit;

@@ -41,8 +41,10 @@ StageResult candidateResult(ErrorHandling::ErrorLogs &logger, ErrorHandling::Err
 AnalysisSegments::AnalysisSegments(const KLOE::DataAccessWrapper &dataAccess,
                                    KLOE::BaseKinematics &baseKin,
                                    KLOE::pm00 &obj,
-                                   ErrorHandling::ErrorLogs &logger)
-    : _dataAccess(dataAccess), _baseKin(baseKin), _obj(obj), _logger(logger) {}
+                                   ErrorHandling::ErrorLogs &logger,
+                                   Bool_t mcTruthMatchingEnabled)
+    : _dataAccess(dataAccess), _baseKin(baseKin), _obj(obj), _logger(logger),
+      _mcTruthMatchingEnabled(mcTruthMatchingEnabled) {}
 
 // MC Truth classification of events
 void AnalysisSegments::MCTruthClassification()
@@ -253,7 +255,7 @@ StageResult AnalysisSegments::ReconstructFourGamma(KLOE::TrilaterationReconstruc
   _baseKin.gammaMomTriKinFit3 = gammaMom[2];
   _baseKin.gammaMomTriKinFit4 = gammaMom[3];
 
-  if (_baseKin.mcflag == 1)
+  if (_mcTruthMatchingEnabled && _baseKin.mcflag == 1)
     _lastNeutralTruthMatch = MatchNeutralClusters(_baseKin.g4takenTriKinFit, _baseKin.goodClustersTriKinFit);
   return {StageStatus::PASSED, error};
 }
@@ -289,7 +291,7 @@ StageResult AnalysisSegments::ReconstructSixGamma(KLOE::NeutralReconstruction &r
   if (!std::isfinite(_baseKin.bestError) || !finitePrefix(kaon.total, 10))
     return chargedError(_logger, ErrorHandling::ErrorCodes::NAN_VAL, "Non-finite six-gamma reconstruction");
 
-  if (_baseKin.mcflag == 1)
+  if (_mcTruthMatchingEnabled && _baseKin.mcflag == 1)
   {
     std::vector<Int_t> positions;
     for (const auto cluster : _baseKin.g6takenSix)
@@ -332,7 +334,7 @@ StageResult AnalysisSegments::ReconstructSixGammaWithFourTaken(KLOE::NeutralReco
   const auto error = reconstruction.ReconstructSixGammaVertexWithFourTaken(_baseKin.cluster, _baseKin.neutralCluList, _baseKin.g4takenTriKinFit, _baseKin.g6takenSixFourTaken, _baseKin.bestErrorFourTaken, kaon, photons);
   if (error != ErrorHandling::ErrorCodes::NO_ERROR)
     return {StageStatus::ERROR, error};
-  if (_baseKin.mcflag == 1)
+  if (_mcTruthMatchingEnabled && _baseKin.mcflag == 1)
     _lastNeutralTruthMatch = MatchNeutralClusters(_baseKin.g6takenSixFourTaken, _baseKin.goodClustersSixFourTaken);
   return {StageStatus::PASSED, error};
 }
@@ -847,20 +849,28 @@ TriangleSixResult AnalysisSegments::ReconstructTriangleSix(const StageResult &si
                                                             const StageResult &boost, const std::vector<Double_t> &boosted,
                                                             const StageResult &ipStage, const std::vector<Double_t> &ip)
 {
+  return ReconstructTriangleSix(sixGamma, _baseKin.g6takenSix, boost, boosted, ipStage, ip);
+}
+
+TriangleSixResult AnalysisSegments::ReconstructTriangleSix(const StageResult &sixGamma,
+                                                            const std::vector<Int_t> &clusterNumbers,
+                                                            const StageResult &boost, const std::vector<Double_t> &boosted,
+                                                            const StageResult &ipStage, const std::vector<Double_t> &ip)
+{
   TriangleSixResult result;
   result.stage = ValidateTriangleInputs(sixGamma, boost, boosted, ipStage, ip);
   if (result.stage.status != StageStatus::PASSED)
     return result;
-  if (_baseKin.g6takenSix.size() != 6)
+  if (clusterNumbers.size() != 6)
   {
     result.stage = chargedError(_logger, ErrorHandling::ErrorCodes::RANGE, "Expected six selected clusters");
     return result;
   }
-  for (const auto clusterNumber : _baseKin.g6takenSix)
+  for (const auto clusterNumber : clusterNumbers)
   {
     const auto selected = std::find(_baseKin.neutralCluList.begin(), _baseKin.neutralCluList.end(), clusterNumber);
     if (selected == _baseKin.neutralCluList.end() ||
-        std::count(_baseKin.g6takenSix.begin(), _baseKin.g6takenSix.end(), clusterNumber) != 1)
+        std::count(clusterNumbers.begin(), clusterNumbers.end(), clusterNumber) != 1)
     {
       result.stage = chargedError(_logger, ErrorHandling::ErrorCodes::RANGE, "Invalid full six-gamma cluster selection");
       return result;

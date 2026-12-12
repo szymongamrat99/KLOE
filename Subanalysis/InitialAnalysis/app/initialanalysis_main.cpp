@@ -64,6 +64,7 @@ int InitAnalysis_main(TChain &chain, Controls::FileType &fileTypeOpt, KLOE::pm00
     case Controls::InitialAnalysisMenu::INIT_ANALYSIS_FULL:
     case Controls::InitialAnalysisMenu::INIT_ANALYSIS_TAG_3PI0:
     case Controls::InitialAnalysisMenu::INIT_ANALYSIS_TAG_KS_PM:
+    case Controls::InitialAnalysisMenu::INIT_ANALYSIS_SIGNAL_FULL:
     {
       const auto hypothesis = KLOE::AnalysisConfig::getInstance().activeHypothesis;
       if (menuOpt == Controls::InitialAnalysisMenu::INIT_ANALYSIS_TAG_3PI0 &&
@@ -78,11 +79,19 @@ int InitAnalysis_main(TChain &chain, Controls::FileType &fileTypeOpt, KLOE::pm00
         std::cerr << "ERROR: Select TAG_KS_PM as the active hypothesis in the analysis configuration." << std::endl;
         break;
       }
+      if (menuOpt == Controls::InitialAnalysisMenu::INIT_ANALYSIS_SIGNAL_FULL &&
+          KLOE::AnalysisConfig::getInstance().GetActiveHypothesisConfig().cuts.cutSet != KLOE::SelectionCode::SIGNAL_FULL)
+      {
+        std::cerr << "ERROR: Select SIGNAL_FULL as the active cut set in the analysis configuration." << std::endl;
+        break;
+      }
       infoCode = ErrorHandling::InfoCodes::FUNC_EXECUTED;
       logger.getLog(infoCode, menuOpt == Controls::InitialAnalysisMenu::INIT_ANALYSIS_TAG_3PI0
                                   ? "Initial analysis with 3pi0 tag"
                                   : menuOpt == Controls::InitialAnalysisMenu::INIT_ANALYSIS_TAG_KS_PM
                                         ? "KS pi+pi- tag with all configured KL reconstructions"
+                                        : menuOpt == Controls::InitialAnalysisMenu::INIT_ANALYSIS_SIGNAL_FULL
+                                              ? "Standalone SIGNAL_FULL sample"
                                         : "Full initial analysis");
 
       Obj.startTimer();
@@ -94,6 +103,11 @@ int InitAnalysis_main(TChain &chain, Controls::FileType &fileTypeOpt, KLOE::pm00
       else if (menuOpt == Controls::InitialAnalysisMenu::INIT_ANALYSIS_TAG_KS_PM)
       {
         if (InitialAnalysis_ks_pm_tag(chain, fileTypeOpt, logger, Obj, singleFile, jobNumber) != 0)
+          return 1;
+      }
+      else if (menuOpt == Controls::InitialAnalysisMenu::INIT_ANALYSIS_SIGNAL_FULL)
+      {
+        if (InitialAnalysis_signal_full(chain, fileTypeOpt, logger, Obj, singleFile, jobNumber) != 0)
           return 1;
       }
       else

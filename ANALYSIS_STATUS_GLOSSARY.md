@@ -244,3 +244,30 @@ Aby dodać kolejny kanał KL, zaimplementuj `KsTagSignalPipeline` w osobnym
 module i zarejestruj go w koordynatorze. Pipeline dostaje kopię wejść
 naładowanych, więc modyfikacje jednego kanału nie powinny wpływać na
 pozostałe.
+
+## SIGNAL_FULL: nazwy etapów dla `output.requiredStatuses`
+
+Wpis `X` na liście `output.requiredStatuses` oznacza warunek `XStatus == 1`
+(`PASSED`). Warunek jest sprawdzany zaraz po fazie rekonstrukcji, w której
+etap powstaje; zdarzenie, które go nie spełnia, jest od razu odrzucane (bez
+dalszej rekonstrukcji i cięć) i nie trafia do `h1`. W `EventCounts` zostaje
+`requiredStatus/X` (przeszło) oraz `requiredStatusFailed/X` (pierwszy
+niespełniony etap). `signalPreselection` jest zawsze `PASSED` w tym miejscu.
+
+| Grupa | Nazwy etapów |
+|---|---|
+| Preselekcja | `neutralPreselection`, `chargedInputs`, `chargedPreselection`, `signalPreselection`, `signalCuts` |
+| Tor naładowany | `chargedCandidate`, `chargedClosest`, `chargedElectron`, `chargedMuon`, `chargedBoost`, `chargedElectronBoost`, `chargedMuonBoost`, `chargedIP`, `chargedQmiss`, `chargedPMFit` |
+| Rekonstrukcja neutralna | `neutralSixGamma`, `neutralFourGammaFit`, `neutralFourGammaFitPulls`, `neutralSixGammaWithFourTaken` |
+| Zgodność z MC truth | `neutralSixGammaTruthMatch`, `neutralFourGammaTruthMatch`, `neutralSixFourTakenTruthMatch` |
+| Triangle | `triangleSelected`, `triangleAll`, `triangleSix`, `trianglePMFit` |
+| Fity | `signalFit`, `threePi0Fit`, `omegaFit`, `neutralFit` oraz `<fit>Pulls` dla każdego z nich (osobny status pulli) |
+| Parowanie | `pairSixPi0`, `pairSixFourTakenPi0`, `pairTriFitPi0`, `pairTriFitOmega`, `pairTrianglePi0`, `pairTriangleOmega`, `pairTriangleAllPi0`, `pairTriangleAllOmega`, `pairTriangleSixPi0`, `pairPMFitPi0`, `pairPMFitOmega`, `pairNeutralFitPi0`, `pairNeutralFitOmega`, `pairOmegaFitPi0`, `pairOmegaFitOmega`, `pairSignalFitPi0`, `pairSignalFitOmega`, `pairThreePi0FitPi0` |
+| Czasy życia | `kaonTimes<wariant>`, wariant: `RecRec`, `BoostRec`, `RecLor`, `BoostLor`, `RecTriFit`, `BoostTriFit`, `SignalFit`, `MC` |
+| Tylko MC | `classification`, `generated`, `generatedPhotons` |
+| Czasy KL3π⁰ | `KL3Pi0Preselection`, `KL3Pi0RecTime`, `KL3Pi0LorTime`, `KL3Pi0TriangleTime`, `KSCombinedFitTime`, `KLCombinedFitTime` |
+
+Etapy wyłączone w konfiguracji (np. `threePi0Fit`, `omegaFit`, `neutralFit`
+przy wyłączonych modułach) mają status 0, więc wpisanie ich jako wymaganych
+odrzuci wszystkie zdarzenia. Etapy tylko-MC nie nadają się do wymagania dla
+danych.

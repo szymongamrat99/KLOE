@@ -62,9 +62,14 @@ TimeResult calculateTime(KLOE::pm00 &obj, const StageResult &momentumStage,
 
 KsTagThreePi0::KsTagThreePi0(AnalysisSegments &segments, KLOE::BaseKinematics &base,
                              const KLOE::DataAccessWrapper &data, KLOE::pm00 &obj, ErrorHandling::ErrorLogs &logger,
-                             const KLOE::AnalysisConfig::HypothesisModules &modules)
-    : _segments(segments), _base(base), _data(data), _obj(obj), _logger(logger), _modules(modules), _neutral(logger)
+                             const KLOE::AnalysisConfig::HypothesisModules &modules,
+                             Int_t minimumNeutralClusters, bool triangleSixUsesFourTaken)
+    : _segments(segments), _base(base), _data(data), _obj(obj), _logger(logger), _modules(modules),
+      _minimumNeutralClusters(minimumNeutralClusters), _triangleSixUsesFourTaken(triangleSixUsesFourTaken),
+      _neutral(logger)
 {
+  if (_minimumNeutralClusters != 4 && _minimumNeutralClusters != 6)
+    throw std::invalid_argument("Neutral preselection must require four or six clusters");
   _neutral.SetNumberOfPhotons(6);
   if (modules.trilaterationKinFit || modules.signalKinFit || modules.omegaKinFit || modules.neuKinFit)
   {
@@ -138,9 +143,11 @@ void KsTagThreePi0::reconstruct(const StageResult &clusters)
     stages.preselection = clusters;
     return;
   }
-  if (_base.neutralCluList.size() < 6)
+  if (_base.neutralCluList.size() < static_cast<size_t>(_minimumNeutralClusters))
   {
-    stages.preselection = {StageStatus::FAILED, ErrorHandling::ErrorCodes::LESS_THAN_SIX_NEUTRAL_CLUSTERS};
+    stages.preselection = {StageStatus::FAILED,
+                           _minimumNeutralClusters == 4 ? ErrorHandling::ErrorCodes::LESS_THAN_FOUR_NEUTRAL_CLUSTERS
+                                                       : ErrorHandling::ErrorCodes::LESS_THAN_SIX_NEUTRAL_CLUSTERS};
     return;
   }
   stages.preselection = {StageStatus::PASSED, ErrorHandling::ErrorCodes::NO_ERROR};
@@ -153,7 +160,19 @@ StageResult KsTagThreePi0::reconstruct(ChargedInputs &, const ChargedCandidate &
                                       const StageResult &ksIpStage, const std::vector<Double_t> &ksIp,
                                       const ChargedFitResult &ksFit, const StageResult &neutralClusters)
 {
+  ChargedInputs unused;
+  return reconstruct(unused, ks, ksBoostStage, ksBoost, ksIpStage, ksIp, ksFit, neutralClusters, ks);
+}
+
+StageResult KsTagThreePi0::reconstruct(ChargedInputs &, const ChargedCandidate &ks,
+                                      const StageResult &ksBoostStage, const std::vector<Double_t> &ksBoost,
+                                      const StageResult &ksIpStage, const std::vector<Double_t> &ksIp,
+                                      const ChargedFitResult &ksFit, const StageResult &neutralClusters,
+                                      const ChargedCandidate &omegaCandidate)
+{
   reconstruct(neutralClusters);
+  if (stop(2))
+    return stages.preselection;
   if (_modules.kaonProperTimes && stages.sixGamma.status == StageStatus::PASSED)
   {
     const auto rec = calculateTime(_obj, stages.sixGamma, six.total, ksIpStage, ksIp);
@@ -167,7 +186,7 @@ StageResult KsTagThreePi0::reconstruct(ChargedInputs &, const ChargedCandidate &
       lorTimeStage = lor.stage; lorTimeLAB = lor.lab; lorTimeCM = lor.cm;
     }
   }
-  reconstructCombined(ks, ksBoostStage, ksBoost, ksIpStage, ksIp, ksFit);
+  reconstructCombined(ks, ksBoostStage, ksBoost, ksIpStage, ksIp, ksFit, &omegaCandidate);
   if (_modules.kaonProperTimes)
   {
     const auto triangle = calculateTime(_obj, triangleSix.stage, triangleSix.kaon, ksIpStage, ksIp);
@@ -184,9 +203,11 @@ StageResult KsTagThreePi0::reconstruct(ChargedInputs &, const ChargedCandidate &
 
 void KsTagThreePi0::reconstructCombined(const ChargedCandidate &ks, const StageResult &boostStage,
                                         const std::vector<Double_t> &boost, const StageResult &ipStage,
-                                        const std::vector<Double_t> &ip, const ChargedFitResult &pmFit)
+                                        const std::vector<Double_t> &ip, const ChargedFitResult &pmFit,
+                                        const ChargedCandidate *omegaCandidate)
 {
   if (stages.preselection.status != StageStatus::PASSED) return;
+  const auto &omegaCharged = omegaCandidate ? *omegaCandidate : ks;
   if (_trilateration)
   {
     stages.fourGammaFit = _segments.ReconstructFourGamma(*_trilateration);
@@ -205,6 +226,8 @@ void KsTagThreePi0::reconstructCombined(const ChargedCandidate &ks, const StageR
         _neutral, stages.fourGammaFit, sixFour, photonsFour);
     stages.truthSixGammaWithFourTaken = _segments.LastNeutralTruthMatch();
   }
+  if (stop(3))
+    return;
   if (_modules.triangleReconstruction || _modules.signalKinFit || _modules.omegaKinFit || _modules.neuKinFit)
     triangle = _segments.ReconstructTriangle(stages.fourGammaFit, boostStage, boost, ipStage, ip);
   if (pmFit.stage.status == StageStatus::PASSED && (_modules.neuKinFit || _modules.photonPairing))
@@ -212,20 +235,49 @@ void KsTagThreePi0::reconstructCombined(const ChargedCandidate &ks, const StageR
   if (_modules.triangleReconstruction)
     triangleAll = _segments.ReconstructTriangleAllClusters(stages.preselection, boostStage, boost, ipStage, ip);
   if (_modules.triangleReconstruction || _modules.threePi0KinFit)
-    triangleSix = _segments.ReconstructTriangleSix(stages.sixGamma, boostStage, boost, ipStage, ip);
+  {
+    if (_triangleSixUsesFourTaken && stages.sixGammaWithFourTaken.status == StageStatus::PASSED)
+    {
+      std::vector<Int_t> clusterNumbers;
+      for (const auto position : _base.g6takenSixFourTaken)
+      {
+        if (position < 0 || static_cast<size_t>(position) >= _base.neutralCluList.size())
+        {
+          triangleSix.stage = {StageStatus::ERROR, ErrorHandling::ErrorCodes::RANGE};
+          LOG_PHYSICS_ERROR(_logger, triangleSix.stage.error, _base.mctruth, ErrorHandling::LogFiles::LogType::ERROR);
+          break;
+        }
+        clusterNumbers.push_back(_base.neutralCluList[position]);
+      }
+      if (triangleSix.stage.status != StageStatus::ERROR)
+        triangleSix = _segments.ReconstructTriangleSix(stages.sixGammaWithFourTaken, clusterNumbers,
+                                                       boostStage, boost, ipStage, ip);
+    }
+    else if (!_triangleSixUsesFourTaken)
+      triangleSix = _segments.ReconstructTriangleSix(stages.sixGamma, boostStage, boost, ipStage, ip);
+  }
+  if (stop(4))
+    return;
 
   CombinedFitUncertainties errors;
   errors.tracks[0] = errors.tracks[1] = {1.5 * 1.5 / 2., 1.5 * 1.5 / 2., 1.8 * 1.8 / 2.};
   errors.bhabhaVertex = {std::hypot(_data.GetBxErr(), _data.GetBlumx()), _data.GetByErr(),
                          std::hypot(_data.GetBzErr(), _data.GetBlumz())};
-  const auto vertex = static_cast<size_t>(ks.indices[0]);
   const auto &c1 = _data.GetVtxCov1();
   const auto &c4 = _data.GetVtxCov4();
   const auto &c6 = _data.GetVtxCov6();
-  if (vertex < c1.size() && vertex < c4.size() && vertex < c6.size() &&
-      std::isfinite(c1[vertex]) && std::isfinite(c4[vertex]) && std::isfinite(c6[vertex]) &&
-      c1[vertex] > 0. && c4[vertex] > 0. && c6[vertex] > 0.)
-    errors.chargedVertex = {std::sqrt(c1[vertex]), std::sqrt(c4[vertex]), std::sqrt(c6[vertex])};
+  const auto vertexErrors = [&](const ChargedCandidate &candidate) -> std::vector<Double_t> {
+    if (candidate.stage.status != StageStatus::PASSED || candidate.indices.empty() || candidate.indices[0] < 0)
+      return {};
+    const auto vertex = static_cast<size_t>(candidate.indices[0]);
+    if (vertex < c1.size() && vertex < c4.size() && vertex < c6.size() &&
+        std::isfinite(c1[vertex]) && std::isfinite(c4[vertex]) && std::isfinite(c6[vertex]) &&
+        c1[vertex] > 0. && c4[vertex] > 0. && c6[vertex] > 0.)
+      return {std::sqrt(c1[vertex]), std::sqrt(c4[vertex]), std::sqrt(c6[vertex])};
+    return {};
+  };
+  errors.chargedVertex = vertexErrors(ks);
+  const auto omegaVertexErrors = vertexErrors(omegaCharged);
   const auto positive = [](const std::vector<Double_t> &values, size_t count) {
     return values.size() >= count && std::all_of(values.begin(), values.begin() + count,
         [](double x) { return std::isfinite(x) && x > 0.; });
@@ -254,14 +306,17 @@ void KsTagThreePi0::reconstructCombined(const ChargedCandidate &ks, const StageR
   if (_omegaFit && triangle.stage.status == StageStatus::PASSED)
   {
     std::vector<Double_t> clusters[4];
-    if (!inputsValid || !getClusters(triangle, clusters))
+    if (omegaCharged.stage.status != StageStatus::PASSED || !positive(omegaVertexErrors, 3) ||
+        !positive(errors.bhabhaVertex, 3) || !positive(_base.bhabha_mom_err, 4) ||
+        omegaCharged.kaon.size() < 9 || omegaCharged.tracks[0].size() < 3 ||
+        omegaCharged.tracks[1].size() < 3 || !getClusters(triangle, clusters))
       omegaFit.stage = {StageStatus::ERROR, ErrorHandling::ErrorCodes::RANGE};
     else
     {
-      const std::vector<Double_t> tracks[2] = {ks.tracks[0], ks.tracks[1]};
-      const std::vector<Double_t> vertexPosition(ks.kaon.begin() + 6, ks.kaon.begin() + 9);
+      const std::vector<Double_t> tracks[2] = {omegaCharged.tracks[0], omegaCharged.tracks[1]};
+      const std::vector<Double_t> vertexPosition(omegaCharged.kaon.begin() + 6, omegaCharged.kaon.begin() + 9);
       _omegaFit->SetParameters(tracks, errors.tracks, clusters, _base.bhabha_mom, _base.bhabha_mom_err,
-                               vertexPosition, errors.chargedVertex, _base.bhabha_vtx, errors.bhabhaVertex);
+                               vertexPosition, omegaVertexErrors, _base.bhabha_vtx, errors.bhabhaVertex);
       const auto error = _omegaFit->Reconstruct();
       omegaFit.stage = {error == ErrorHandling::ErrorCodes::NO_ERROR ? StageStatus::PASSED : StageStatus::ERROR, error};
       if (omegaFit.stage.status == StageStatus::PASSED)
@@ -322,23 +377,30 @@ void KsTagThreePi0::reconstructCombined(const ChargedCandidate &ks, const StageR
     if (fit->pullsStage.status == StageStatus::ERROR)
       LOG_PHYSICS_ERROR(_logger, fit->pullsStage.error, _base.mctruth, ErrorHandling::LogFiles::LogType::ERROR);
   }
+  if (stop(5))
+    return;
   if (_signalFit)
   {
     errors.neutralVertex = {0.523, 0.520, 1.334};
     signalFit = _segments.FitSignal(*_signalFit, ks, triangle, errors);
   }
+  if (stop(6))
+    return;
   if (_threePi0Fit)
   {
     errors.neutralVertex = _neutralErrors;
     threePi0Fit = _segments.FitThreePi0(*_threePi0Fit, ks, triangleSix, errors);
   }
+  if (stop(7))
+    return;
   if (!_modules.photonPairing) return;
   const auto pair = [&](const std::string &name, const StageResult &stage,
                         const std::vector<std::vector<Double_t>> &momenta, bool omega)
   {
     pairings[name + "Pi0"] = _segments.PairPhotonsToPi0(stage, momenta);
     if (omega)
-      pairings[name + "Omega"] = _segments.PairPhotonsToOmega(stage, momenta, ks.stage, {ks.tracks[0], ks.tracks[1]});
+      pairings[name + "Omega"] = _segments.PairPhotonsToOmega(stage, momenta, omegaCharged.stage,
+                                                              {omegaCharged.tracks[0], omegaCharged.tracks[1]});
   };
   std::vector<std::vector<Double_t>> momenta, momentaFour;
   for (const auto &photon : photons) momenta.push_back(photon.fourMom);

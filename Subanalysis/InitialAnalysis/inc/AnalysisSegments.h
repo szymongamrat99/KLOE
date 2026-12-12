@@ -133,7 +133,8 @@ public:
   AnalysisSegments(const KLOE::DataAccessWrapper &dataAccess,
                    KLOE::BaseKinematics &baseKin,
                    KLOE::pm00 &obj,
-                   ErrorHandling::ErrorLogs &logger);
+                   ErrorHandling::ErrorLogs &logger,
+                   Bool_t mcTruthMatchingEnabled = true);
 
   void MCTruthClassification();
   ErrorHandling::ErrorCodes GeneratedVariablesFetch(KLOE::KaonProperTimes &kaonTimesMC, Int_t nPhotons,
@@ -177,6 +178,10 @@ public:
   TriangleSixResult ReconstructTriangleSix(const StageResult &sixGamma,
                                           const StageResult &boost, const std::vector<Double_t> &boosted,
                                           const StageResult &ipStage, const std::vector<Double_t> &ip);
+  TriangleSixResult ReconstructTriangleSix(const StageResult &sixGamma,
+                                          const std::vector<Int_t> &clusterNumbers,
+                                          const StageResult &boost, const std::vector<Double_t> &boosted,
+                                          const StageResult &ipStage, const std::vector<Double_t> &ip);
   SignalFitResult FitSignal(KLOE::SignalKinFit &fit, const ChargedCandidate &charged,
                             const TriangleResult &neutral, const CombinedFitUncertainties &uncertainties);
   ThreePi0FitResult FitThreePi0(KLOE::ThreePi0KinFit &fit, const ChargedCandidate &charged,
@@ -213,6 +218,7 @@ private:
   KLOE::BaseKinematics &_baseKin;
   KLOE::pm00 &_obj;
   ErrorHandling::ErrorLogs &_logger;
+  Bool_t _mcTruthMatchingEnabled;
   GeneratedVariables _genVarClassifier;
   StageResult _lastNeutralTruthMatch;
 };

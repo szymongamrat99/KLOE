@@ -103,6 +103,7 @@ public:
         bool saveMCTruthAlways = true;
         bool saveBeforePreselection = true;
         bool saveBeforeCuts = true;
+        std::vector<std::string> requiredStatuses; // stage names whose <name>Status must be PASSED to enter h1
         int verboseLevel = 1;
     };
     

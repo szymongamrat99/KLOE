@@ -19,6 +19,7 @@ namespace KLOE
 
     KS_PM_TAG_KL_3PI0_SIGNAL_FINAL_AFTER_TAG = 12,
 
-    INVALID = 13
+    INVALID = 13,
+    SIGNAL_FULL = 14
   };
 }

@@ -2,6 +2,7 @@
 #include <boost/test/unit_test.hpp>
 
 #include "../Subanalysis/InitialAnalysis/inc/initialanalysis.hpp"
+#include "../Subanalysis/InitialAnalysis/inc/KsTagThreePi0.h"
 #include <AnalysisManager.h>
 #include <ConfigManager.h>
 #include <DataAccessWrapper.h>
@@ -109,7 +110,7 @@ void createInput(const fs::path &path)
   tree.Write();
 }
 
-void createThreePi0Input(const fs::path &path)
+void createThreePi0Input(const fs::path &path, bool signalMC = false)
 {
   TFile file(path.string().c_str(), "RECREATE");
   TTree tree("h1", "KS tag with neutral signal");
@@ -162,6 +163,18 @@ void createThreePi0Input(const fs::path &path)
   for (size_t i = 0; i < mother.size(); ++i) ints["mother"][i] = mother[i];
   ints["kinmom"][1] = 101; ints["kinmom"][2] = 102;
   ints["kinmom"][3] = 105; ints["kinmom"][4] = 106; ints["kinmom"][5] = 107;
+  if (signalMC)
+  {
+    const std::array<int, 10> signalPid{16, 10, 8, 9, 7, 7, 1, 1, 1, 1};
+    const std::array<int, 10> signalVtx{1, 1, 2, 2, 3, 3, 4, 4, 5, 5};
+    ints["ntmc"][0] = 10;
+    ints["nvtxmc"][0] = 5;
+    for (size_t i = 0; i < signalPid.size(); ++i)
+    {
+      ints["pidmc"][i] = signalPid[i];
+      ints["vtxmc"][i] = signalVtx[i];
+    }
+  }
   floats["xvmc"][1] = 1.; floats["xvmc"][2] = 10.;
   ints["nrun"][0] = 1; ints["nv"][0] = 2; ints["ntv"][0] = 4;
   ints["qualv"][0] = ints["qualv"][1] = 1;
@@ -187,9 +200,11 @@ void createThreePi0Input(const fs::path &path)
   floats["xcl"] = x; floats["ycl"] = y; floats["zcl"] = z; floats["tcl"] = t;
   ints["nev"][0] = 4; tree.Fill();
   ints["nclumc"][0] = 7;
-  for (int i = 0; i < 6; ++i) ints["pnum1"][i] = 108 + i;
+  for (int i = 0; i < 6; ++i) ints["pnum1"][i] = (signalMC ? 107 : 108) + i;
   ints["nev"][0] = 5; ints["nclu"][0] = 7; tree.Fill();
-  ints["nev"][0] = 6; ints["qualv"][0] = 0; tree.Fill();
+  ints["nev"][0] = 6; ints["qualv"][0] = 0;
+  if (signalMC) ints["vtxmc"][0] = 0;
+  tree.Fill();
   tree.Write();
 }
 
@@ -516,6 +531,7 @@ BOOST_AUTO_TEST_CASE(ks_tag_is_independent_of_three_pi0_signal)
       BOOST_REQUIRE(fitTrack);
       BOOST_CHECK(fitTrack->empty());
     }
+
     if (i < 2) BOOST_CHECK_EQUAL(six, 0);
     if (i == 2) BOOST_CHECK_EQUAL(six, 3);
     if (i >= 3)
@@ -600,5 +616,268 @@ BOOST_AUTO_TEST_CASE(ks_tag_is_independent_of_three_pi0_signal)
   TChain invalidSelection("h1");
   BOOST_REQUIRE(invalidSelection.Add(input.string().c_str()));
   BOOST_CHECK_NE(InitialAnalysis_ks_pm_tag(invalidSelection, type, *logger, object, true, 5), 0);
+  setenv("KLOE_PROPERTIES_PATH", source.string().c_str(), 1);
+}
+
+BOOST_AUTO_TEST_CASE(signal_full_preserves_preselection_and_individual_cut_results)
+{
+  const char *properties = std::getenv("KLOE_PROPERTIES_PATH");
+  BOOST_REQUIRE(properties);
+  const fs::path source(properties);
+  const fs::path tmp = fs::temp_directory_path() / fs::unique_path("kloe-signal-full-%%%%-%%%%");
+  fs::create_directories(tmp);
+  struct Cleanup { fs::path path; ~Cleanup() { fs::remove_all(path); } } cleanup{tmp};
+  fs::copy_file(source / "properties.json", tmp / "properties.json");
+  fs::copy_file(source / "root-files.json", tmp / "root-files.json");
+  nlohmann::json configJson, cutsJson;
+  std::ifstream((source / "analysis_config_SIGNAL_FULL.json").string()) >> configJson;
+  configJson["output"]["saveBeforePreselection"] = true;
+  configJson["output"]["saveBeforeCuts"] = true;
+  auto &modules = configJson["hypothesisConfigs"]["SIGNAL"]["modules"];
+  for (const auto *name : {"trilaterationKinFit", "signalKinFit", "omegaKinFit", "chargedKinFit",
+                           "neutralKinFit", "threePi0KinFit", "triangleReconstruction", "photonPairing",
+                           "kaonProperTimes"})
+    modules[name] = false;
+  std::ofstream((tmp / "analysis.json").string()) << configJson;
+  cutsJson["listOfCuts"]["SIGNAL_FULL"] = {
+      {{"order", 0}, {"cutId", "Chi2SignalKinFit"}, {"cutType", "O"},
+       {"cutCondition", "<"}, {"cutValue", 0.}},
+      {{"order", 1}, {"cutId", "InvMassKch"}, {"cutType", "T"},
+       {"cutCondition", "<="}, {"cutValue", 10000.}}};
+  std::ofstream((tmp / "cuts.json").string()) << cutsJson;
+  setenv("KLOE_PROPERTIES_PATH", tmp.string().c_str(), 1);
+  setenv("KLOE_PDGAPI_PATH", (source / "pdg_api").string().c_str(), 1);
+  Paths::rootfilesName = (tmp / "root-files.json").string();
+  Paths::cutlimitsName = (tmp / "cuts.json").string();
+  Paths::customRootResultsPath = (tmp / "output").string();
+  std::ifstream((tmp / "properties.json").string()) >> Utils::properties;
+  PhysicsConstants::mK0 = 497.611;
+  PhysicsConstants::mPiCh = 139.57039;
+  auto *logger = new ErrorHandling::ErrorLogs();
+  ConfigManager::getInstance().setupLogger(logger);
+  auto &config = KLOE::AnalysisConfig::getInstance();
+  config.SetupLogger(logger);
+  BOOST_REQUIRE(config.LoadFromFile((tmp / "analysis.json").string()));
+  const fs::path input = tmp / "input_v1.root";
+  createThreePi0Input(input);
+  Controls::FileType type = Controls::FileType::DATA;
+  KLOE::pm00 obj;
+  const auto run = [&](int job) {
+    TChain chain("h1");
+    BOOST_REQUIRE(chain.Add(input.string().c_str()));
+    BOOST_REQUIRE_EQUAL(InitialAnalysis_signal_full(chain, type, *logger, obj, true, job), 0);
+    BOOST_CHECK(!chain.GetTree()->GetBranchStatus("mother"));
+  };
+  const auto dir = tmp / "output" / "DATA_SIGNAL_FULL_NoSmearing";
+  const std::string prefix = "dk0_initial_analysis_SIGNAL_FULL_NoSmearing_SIGNAL_FULL_";
+  run(1);
+  {
+    TFile file((dir / (prefix + "1.root")).string().c_str(), "READ");
+    BOOST_REQUIRE(!file.IsZombie());
+    auto *before = dynamic_cast<TTree *>(file.Get("BeforePreselection"));
+    auto *cuts = dynamic_cast<TTree *>(file.Get("BeforeCuts"));
+    BOOST_REQUIRE(before);
+    BOOST_REQUIRE(cuts);
+    BOOST_CHECK_EQUAL(before->GetEntries(), 6);
+    BOOST_CHECK_EQUAL(cuts->GetEntries(), 5);
+    BOOST_REQUIRE(before->GetBranch("signalCut_Chi2SignalKinFitPassed"));
+    BOOST_REQUIRE(cuts->GetBranch("signalCut_InvMassKchPassed"));
+    Int_t first = -2, second = -2, pre = -1, nev = 0, six = -1, mcflag = -1;
+    cuts->SetBranchAddress("signalCut_Chi2SignalKinFitPassed", &first);
+    cuts->SetBranchAddress("signalCut_InvMassKchPassed", &second);
+    cuts->SetBranchAddress("signalPreselectionStatus", &pre);
+    cuts->SetBranchAddress("neutralSixGammaStatus", &six);
+    cuts->SetBranchAddress("nev", &nev);
+    cuts->SetBranchAddress("mcflag", &mcflag);
+    bool sawFourClusters = false, sawSecondPassed = false;
+    for (Long64_t i = 0; i < cuts->GetEntries(); ++i)
+    {
+      cuts->GetEntry(i);
+      BOOST_CHECK_EQUAL(first, 0);
+      BOOST_CHECK(second == 0 || second == 1);
+      BOOST_CHECK_EQUAL(pre, 1);
+      BOOST_CHECK_EQUAL(mcflag, 0);
+      sawSecondPassed = sawSecondPassed || second == 1;
+      if (nev == 2)
+      {
+        sawFourClusters = true;
+        BOOST_CHECK(six != 1);
+      }
+    }
+    BOOST_CHECK(sawFourClusters);
+    BOOST_CHECK(sawSecondPassed);
+    BOOST_REQUIRE(cuts->GetBranch("Kchmc"));
+    BOOST_REQUIRE(cuts->GetBranch("kaonTimesRecRecStatus"));
+  }
+  cutsJson["listOfCuts"]["SIGNAL_FULL"].erase(0);
+  std::ofstream((tmp / "cuts.json").string()) << cutsJson;
+  run(2);
+  {
+    TFile file((dir / (prefix + "2.root")).string().c_str(), "READ");
+    auto *tree = dynamic_cast<TTree *>(file.Get("h1"));
+    BOOST_REQUIRE(tree);
+    Int_t nev = 0, six = 0;
+    tree->SetBranchAddress("nev", &nev);
+    tree->SetBranchAddress("neutralSixGammaStatus", &six);
+    bool sawFourClusters = false;
+    for (Long64_t i = 0; i < tree->GetEntries(); ++i)
+    {
+      tree->GetEntry(i);
+      if (nev == 2)
+      {
+        sawFourClusters = true;
+        BOOST_CHECK(six != 1);
+      }
+    }
+    BOOST_CHECK(sawFourClusters);
+  }
+
+  TChain chain("h1");
+  BOOST_REQUIRE(chain.Add(input.string().c_str()));
+  KLOE::DataAccessWrapper data(chain, *logger, false, true, false);
+  BOOST_REQUIRE(data.Initialize());
+  BOOST_REQUIRE(data.Next());
+  KLOE::BaseKinematics base;
+  base.resize();
+  base.bhabha_mom = {10., 5., 5., 1020.};
+  base.bhabha_vtx = {0., 0., 0.};
+  base.neutralCluList = {2, 4, 5, 7, 9, 10, 12};
+  base.g6takenSixFourTaken = {0, 1, 2, 3, 5, 6};
+  for (auto &component : base.cluster) component.assign(12, 50.);
+  AnalysisSegments segments(data, base, obj, *logger, false);
+  KLOE::AnalysisConfig::HypothesisModules neutralModules;
+  neutralModules.trilaterationKinFit = neutralModules.signalKinFit = false;
+  neutralModules.omegaKinFit = neutralModules.neuKinFit = neutralModules.threePi0KinFit = false;
+  neutralModules.photonPairing = false;
+  neutralModules.triangleReconstruction = true;
+  KsTagThreePi0 neutral(segments, base, data, obj, *logger, neutralModules, 4, true);
+  const StageResult passed{StageStatus::PASSED, ErrorHandling::ErrorCodes::NO_ERROR};
+  neutral.stages.preselection = passed;
+  neutral.stages.sixGammaWithFourTaken = passed;
+  ChargedCandidate charged;
+  const std::vector<Double_t> boost = {30., 20., 10., 510., 0., 0., 1., 1., 1., 0.};
+  neutral.reconstructCombined(charged, passed, boost, passed, {0., 0., 0.}, {});
+  BOOST_CHECK(neutral.triangleSix.indices == base.g6takenSixFourTaken);
+
+  const fs::path mcInput = tmp / "signal_mc_v1.root";
+  createThreePi0Input(mcInput, true);
+  modules["kaonProperTimes"] = true;
+  std::ofstream((tmp / "analysis.json").string()) << configJson;
+  BOOST_REQUIRE(config.LoadFromFile((tmp / "analysis.json").string()));
+  TChain mcChain("h1");
+  BOOST_REQUIRE(mcChain.Add(mcInput.string().c_str()));
+  type = Controls::FileType::ALL_PHYS;
+  BOOST_REQUIRE_EQUAL(InitialAnalysis_signal_full(mcChain, type, *logger, obj, true, 3), 0);
+  {
+    const auto mcDir = tmp / "output" / "ALL_PHYS_SIGNAL_FULL_NoSmearing";
+    TFile file((mcDir / "mk0_initial_analysis_all_phys_SIGNAL_FULL_NoSmearing_SIGNAL_FULL_3.root").string().c_str(), "READ");
+    auto *before = dynamic_cast<TTree *>(file.Get("BeforePreselection"));
+    BOOST_REQUIRE(before);
+    Int_t nev = 0, truth = 0, classification = 0, generated = 0, photons = 0, timeStatus = 0;
+    Double_t chargedTime = 0., neutralTime = 0., delta = 0.;
+    std::vector<Double_t> *photon = nullptr, *ch = nullptr, *ne = nullptr, *ip = nullptr;
+    before->SetBranchAddress("nev", &nev);
+    before->SetBranchAddress("mctruth", &truth);
+    before->SetBranchAddress("classificationStatus", &classification);
+    before->SetBranchAddress("generatedStatus", &generated);
+    before->SetBranchAddress("generatedPhotonsStatus", &photons);
+    before->SetBranchAddress("kaonTimesMCStatus", &timeStatus);
+    before->SetBranchAddress("KaonChTimeCMMC", &chargedTime);
+    before->SetBranchAddress("KaonNeTimeCMMC", &neutralTime);
+    before->SetBranchAddress("deltaTimeCMMC", &delta);
+    before->SetBranchAddress("photonMC1", &photon);
+    before->SetBranchAddress("Kchmc", &ch);
+    before->SetBranchAddress("Knemc", &ne);
+    before->SetBranchAddress("ipmc", &ip);
+    bool sawValid = false, sawInvalid = false;
+    for (Long64_t i = 0; i < before->GetEntries(); ++i)
+    {
+      before->GetEntry(i);
+      if (nev == 5)
+      {
+        sawValid = true;
+        BOOST_CHECK_EQUAL(truth, 1);
+        BOOST_CHECK_EQUAL(classification, 1);
+        BOOST_CHECK_EQUAL(generated, 1);
+        BOOST_CHECK_EQUAL(photons, 1);
+        BOOST_CHECK_EQUAL(timeStatus, 1);
+        BOOST_REQUIRE(photon);
+        BOOST_REQUIRE_EQUAL(photon->size(), 4);
+        BOOST_CHECK_CLOSE((*photon)[0], 100., 1e-5);
+        BOOST_REQUIRE(ch && ne && ip);
+        const auto expected = obj.CalculateKaonProperTimes(
+            {(*ch)[0], (*ch)[1], (*ch)[2], (*ch)[3]}, {(*ch)[6], (*ch)[7], (*ch)[8]},
+            {(*ne)[0], (*ne)[1], (*ne)[2], (*ne)[3]}, {(*ne)[6], (*ne)[7], (*ne)[8]}, *ip);
+        BOOST_CHECK_CLOSE(chargedTime, expected.kaon1TimeCM, 1e-5);
+        BOOST_CHECK_CLOSE(neutralTime, expected.kaon2TimeCM, 1e-5);
+        BOOST_CHECK_SMALL(delta - (chargedTime - neutralTime), 1e-9);
+      }
+      if (nev == 6)
+      {
+        sawInvalid = true;
+        BOOST_CHECK_EQUAL(classification, 3);
+        BOOST_CHECK_EQUAL(generated, 0);
+      }
+    }
+    BOOST_CHECK(sawValid);
+    BOOST_CHECK(sawInvalid);
+  }
+  TChain matchingChain("h1");
+  BOOST_REQUIRE(matchingChain.Add(mcInput.string().c_str()));
+  KLOE::DataAccessWrapper mcData(matchingChain, *logger, false, true, true);
+  BOOST_REQUIRE(mcData.Initialize());
+  for (int i = 0; i < 5; ++i) BOOST_REQUIRE(mcData.Next());
+  KLOE::BaseKinematics mcBase;
+  mcBase.resize();
+  mcBase.ntmc = mcData.GetNTMC();
+  mcBase.mcflag = 1;
+  mcBase.neutralCluList = {1, 2, 3, 4, 5, 6, 7};
+  const auto copy = [](const auto &source, auto &destination) {
+    destination.assign(source.begin(), source.end());
+  };
+  copy(mcData.GetXCl(), mcBase.cluster[0]);
+  copy(mcData.GetYCl(), mcBase.cluster[1]);
+  copy(mcData.GetZCl(), mcBase.cluster[2]);
+  copy(mcData.GetTCl(), mcBase.cluster[3]);
+  copy(mcData.GetEneCl(), mcBase.cluster[4]);
+  AnalysisSegments mcSegments(mcData, mcBase, obj, *logger);
+  KLOE::NeutralReconstruction mcNeutral(*logger);
+  mcNeutral.SetNumberOfPhotons(6);
+  KLOE::kaonNeutral mcKaon;
+  std::vector<KLOE::neutralParticle> mcPhotons(6);
+  const auto reconstructed = mcSegments.ReconstructSixGamma(mcNeutral, mcKaon, mcPhotons);
+  BOOST_CHECK_EQUAL(static_cast<int>(reconstructed.status), 1);
+  BOOST_CHECK_EQUAL(static_cast<int>(mcSegments.LastNeutralTruthMatch().status), 1);
+  BOOST_CHECK_GE(mcBase.goodClustersSix.size(), 3);
+
+  std::ifstream((source / "analysis_config_SIGNAL_FULL.json").string()) >> configJson;
+  configJson["output"]["saveBeforeCuts"] = true;
+  std::ofstream((tmp / "analysis.json").string()) << configJson;
+  BOOST_REQUIRE(config.LoadFromFile((tmp / "analysis.json").string()));
+  type = Controls::FileType::DATA;
+  run(4);
+  {
+    TFile file((dir / (prefix + "4.root")).string().c_str(), "READ");
+    auto *tree = dynamic_cast<TTree *>(file.Get("BeforeCuts"));
+    BOOST_REQUIRE(tree);
+    BOOST_CHECK_EQUAL(tree->GetEntries(), 5);
+    for (const auto *name : {"neutralFourGammaFitStatus", "triangleSixStatus",
+                             "signalFitStatus", "omegaFitStatus", "neutralFitStatus",
+                             "threePi0FitStatus", "chargedPMFitStatus"})
+      BOOST_CHECK_MESSAGE(tree->GetBranch(name), "Missing branch " << name);
+    Int_t fourStatus = 0, pmStatus = 0, event = 0;
+    tree->SetBranchAddress("nev", &event);
+    tree->SetBranchAddress("neutralFourGammaFitStatus", &fourStatus);
+    tree->SetBranchAddress("chargedPMFitStatus", &pmStatus);
+    bool attemptedFour = false, attemptedPM = false;
+    for (Long64_t i = 0; i < tree->GetEntries(); ++i)
+    {
+      tree->GetEntry(i);
+      attemptedFour = attemptedFour || fourStatus != 0;
+      attemptedPM = attemptedPM || pmStatus != 0;
+    }
+    BOOST_CHECK(attemptedFour);
+    BOOST_CHECK(attemptedPM);
+  }
   setenv("KLOE_PROPERTIES_PATH", source.string().c_str(), 1);
 }
