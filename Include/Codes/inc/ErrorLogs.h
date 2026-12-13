@@ -89,6 +89,8 @@ namespace ErrorHandling
     PM_KIN_FIT = 313,                           /*!< Did not pass the PM kin fit*/
     NEU_KIN_FIT = 314,                           /*!< Did not pass the NEU kin fit*/
     THREE_PI0_KIN_FIT = 315, /*!< Did not pass the three pi0 kin fit*/
+    DOUBLE_PM_KIN_FIT = 316, /*!< Did not pass the double PM kin fit*/
+    SEPARATE_CHARGED_KIN_FIT = 317, /*!< Did not pass the separate charged kin fit*/
 
     CUT_CHI2_SIGNAL = 400,  /*!< Did not pass chi2 cut for signal hypothesis*/
     CUT_COMB_MPI0 = 401,    /*!< Did not pass combined mpi0 cut*/

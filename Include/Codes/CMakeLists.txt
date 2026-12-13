@@ -14,6 +14,8 @@ add_library(LibRec SHARED
             src/ConstraintsTest.cpp
             src/ConstraintsPM.cpp
             src/ConstraintsNeutral.cpp
+            src/ConstraintsPMDouble.cpp
+            src/ConstraintsSignalChargedSeparate.cpp
             src/CustomGraph.cpp
             src/cylinder_intersection.cpp
             src/DoubleRatio.cpp
@@ -48,6 +50,8 @@ add_library(LibRec SHARED
             src/signalKinFit.cpp
             src/omegaKinFit.cpp
             src/pmKinFit.cpp
+            src/pmDoubleKinFit.cpp
+            src/signalChargedSeparateKinFit.cpp
             src/neutralKinFit.cpp
             src/threePi0KinFit.cpp
             src/NeutralReconstruction.cpp
