@@ -109,6 +109,9 @@ namespace KLOE
 				return err;
 			}
 
+			if (_chargedKSVtx.size() != 3)
+				return ErrorHandling::ErrorCodes::RANGE;
+			SetPMDoubleKSVertex(_chargedKSVtx);
 			KinFitter::ParameterInitialization(_Param.data(), _Errors.data());
 
 			_CHISQRMIN = KinFitter::FitFunction();

@@ -62,6 +62,7 @@ namespace KLOE
   class ConstraintsPMDouble : public ChargedVtxRec<Double_t, Int_t>
   {
   private:
+    void ReconstructMomenta(Double_t *p);
     /**
      * @brief Energy conservation in the center-of-mass frame
      * @param x pointer to the variables table - artificial variable to use TF1

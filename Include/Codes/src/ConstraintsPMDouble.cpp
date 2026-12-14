@@ -33,9 +33,8 @@ void ConstraintsPMDouble::SetParameters(Double_t *p)
 
   int offset = 0;
   
-  fKchrecKL.fourPos[0] = p[0];
-  fKchrecKL.fourPos[1] = p[1];
-  fKchrecKL.fourPos[2] = p[2];
+  for (Int_t i = 0; i < 3; ++i)
+    fKchrecKL.fourPos[i] = p[offset + i];
 
   offset += 3;
 
@@ -69,19 +68,12 @@ void ConstraintsPMDouble::SetParameters(Double_t *p)
   offset += 7;
 }
 
-void ConstraintsPMDouble::IntermediateReconstruction(Double_t *p)
+void ConstraintsPMDouble::ReconstructMomenta(Double_t *p)
 {
-  if (fip.size() != 3)
-  {
-    fip.clear();
-    fip.resize(3);
-  }
-
   int offset = 0;
 
-  fKchrecKL.fourPos[0] = p[offset];
-  fKchrecKL.fourPos[1] = p[offset + 1];
-  fKchrecKL.fourPos[2] = p[offset + 2];
+  for (Int_t i = 0; i < 3; ++i)
+    fKchrecKL.fourPos[i] = p[offset + i];
 
   offset += 3;
 
@@ -120,6 +112,7 @@ void ConstraintsPMDouble::IntermediateReconstruction(Double_t *p)
     fphi.vtxPos[i] = p[offset + i];
 
   offset += 3;
+  fphi.SetTotalVector();
 
   // === Setting ended === 
 
@@ -131,19 +124,26 @@ void ConstraintsPMDouble::IntermediateReconstruction(Double_t *p)
   fKchrecKS.SetLorentzVectors();
   fKchrecKS.SetTotalVector();
 
-  KaonMomFromBoost(fKchrecKS.total.data(), fphi.fourMom.data(), fKchboostKS.total.data());
+  for (Int_t i = 0; i < 4; i++)
+    fKchrecKL.fourMom[i] = fpionChKL.at(0).fourMom[i] + fpionChKL.at(1).fourMom[i];
+  fKchrecKL.SetLorentzVectors();
+  fKchrecKL.SetTotalVector();
+}
+
+void ConstraintsPMDouble::IntermediateReconstruction(Double_t *p)
+{
+  if (fip.size() != 3)
+    fip.resize(3);
+  ReconstructMomenta(p);
+  const Int_t ksBoostError = KaonMomFromBoost(fKchrecKS.total.data(), fphi.fourMom.data(), fKchboostKS.total.data());
+  if (ksBoostError != 0)
+    throw static_cast<ErrorHandling::ErrorCodes>(ksBoostError);
   fKchboostKS.SetPositionAndMomentumFromTotal();
   fKchboostKS.SetLorentzVectors();
 
-  // Setting four momentum for kaon charged
-  for (Int_t i = 0; i < 4; i++)
-    fKchrecKL.fourMom[i] = fpionChKL.at(0).fourMom[i] + fpionChKL.at(1).fourMom[i];
-
-  // Setting total vector for kaon charged reconstructed from pions
-  fKchrecKL.SetLorentzVectors();
-  fKchrecKL.SetTotalVector();
-
-  KaonMomFromBoost(fKchrecKL.total.data(), fphi.fourMom.data(), fKchboostKL.total.data());
+  const Int_t klBoostError = KaonMomFromBoost(fKchrecKL.total.data(), fphi.fourMom.data(), fKchboostKL.total.data());
+  if (klBoostError != 0)
+    throw static_cast<ErrorHandling::ErrorCodes>(klBoostError);
   fKchboostKL.SetPositionAndMomentumFromTotal();
   fKchboostKL.SetLorentzVectors();
 
@@ -161,7 +161,9 @@ void ConstraintsPMDouble::IntermediateReconstruction(Double_t *p)
                        0.}; // Vector perpendicular to the plane from Bhabha momentum
 
   // Corrected IP event by event
-  IPBoostCorr(X_line, mom, xB, plane_perp, fip.data());
+  const Int_t ipError = IPBoostCorr(X_line, mom, xB, plane_perp, fip.data());
+  if (ipError != 0)
+    throw static_cast<ErrorHandling::ErrorCodes>(ipError);
 
   fip[0] = fphi.vtxPos[0];
   fip[1] = fphi.vtxPos[1];
@@ -184,7 +186,7 @@ void ConstraintsPMDouble::IntermediateReconstruction(Double_t *p)
 
 Double_t ConstraintsPMDouble::FourMomConsvLAB(Double_t *x, Double_t *p)
 {
-  IntermediateReconstruction(p);
+  ReconstructMomenta(p);
 
   return (fphi.fourMom[_chosen4MomComponent] -
           fKchrecKS.fourMom[_chosen4MomComponent] -
@@ -193,7 +195,7 @@ Double_t ConstraintsPMDouble::FourMomConsvLAB(Double_t *x, Double_t *p)
 
 Double_t ConstraintsPMDouble::MinvConsv(Double_t *x, Double_t *p)
 {
-  IntermediateReconstruction(p);
+  ReconstructMomenta(p);
 
   Double_t minvKch = _kaonType == "KS" ? fKchrecKS.total[5] : fKchrecKL.total[5];
 

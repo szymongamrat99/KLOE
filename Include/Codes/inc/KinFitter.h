@@ -151,8 +151,8 @@ namespace KLOE
             {"pxconsvlab", &ConstraintsPMDouble::PxConsvLAB},
             {"pyconsvlab", &ConstraintsPMDouble::PyConsvLAB},
             {"pzconsvlab", &ConstraintsPMDouble::PzConsvLAB},
-            {"minvconsvkaonKS", &ConstraintsPMDouble::MinvConsvChKaonKS},
-            {"minvconsvkaonKL", &ConstraintsPMDouble::MinvConsvChKaonKL}};
+            {"minvconsvkaonks", &ConstraintsPMDouble::MinvConsvChKaonKS},
+            {"minvconsvkaonkl", &ConstraintsPMDouble::MinvConsvChKaonKL}};
 
     std::map<std::string, Double_t (ConstraintsTrilateration::*)(Double_t *, Double_t *)>
         constraintMapTrilateration = {
@@ -189,6 +189,11 @@ namespace KLOE
             {"minvconsvneutralkaon", &ConstraintsNeutral::MinvConsvNeuKaon}};
 
   protected:
+    void SetPMDoubleKSVertex(const std::vector<Double_t> &vertex)
+    {
+      for (std::size_t i = 0; i < 3; ++i)
+        _objPMDouble->fKchrecKS.fourPos[i] = vertex[i];
+    }
     Int_t
         _N_free,
         _N_const,

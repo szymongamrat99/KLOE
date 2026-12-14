@@ -58,6 +58,7 @@ namespace KLOE
         _trackKSParametersErr[2],
         _trackKLParameters[2],
         _trackKLParametersErr[2],
+        _chargedKSVtx,
         _chargedVtx,
         _chargedVtxErr,
         _bhabha_mom,
@@ -83,7 +84,7 @@ namespace KLOE
     PMDoubleKinFit(Int_t N_free, Int_t N_const, Int_t M, Int_t loopcount, Double_t chiSqrStep, ErrorHandling::ErrorLogs &logger);
     ~PMDoubleKinFit();
 
-    void SetParameters(const std::vector<Double_t> trackKSParameters[2], const std::vector<Double_t> trackKSParametersErr[2], const std::vector<Double_t> trackKLParameters[2], const std::vector<Double_t> trackKLParametersErr[2], const std::vector<Double_t> chargedVtx, const std::vector<Double_t> chargedVtxErr, const std::vector<Double_t> bhabha_mom, const std::vector<Double_t> bhabha_mom_err, const std::vector<Double_t> bhabha_vtx, const std::vector<Double_t> bhabhaVtxErr)
+    void SetParameters(const std::vector<Double_t> trackKSParameters[2], const std::vector<Double_t> trackKSParametersErr[2], const std::vector<Double_t> trackKLParameters[2], const std::vector<Double_t> trackKLParametersErr[2], const std::vector<Double_t> chargedKSVtx, const std::vector<Double_t> chargedVtx, const std::vector<Double_t> chargedVtxErr, const std::vector<Double_t> bhabha_mom, const std::vector<Double_t> bhabha_mom_err, const std::vector<Double_t> bhabha_vtx, const std::vector<Double_t> bhabhaVtxErr)
     {
       for (Int_t i = 0; i < 2; i++)
       {
@@ -93,6 +94,7 @@ namespace KLOE
         _trackKLParametersErr[i] = trackKLParametersErr[i];
       }
 
+      _chargedKSVtx = chargedKSVtx;
       _chargedVtx = chargedVtx;
       _chargedVtxErr = chargedVtxErr;
 

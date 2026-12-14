@@ -690,6 +690,101 @@ ChargedFitResult AnalysisSegments::FitChargedPM(KLOE::PMKinFit &fit, const Charg
   return result;
 }
 
+ChargedDoubleFitResult AnalysisSegments::FitChargedPMDouble(KLOE::PMDoubleKinFit &fit,
+                                                             const ChargedCandidate &ks,
+                                                             const ChargedCandidate &kl)
+{
+  ChargedDoubleFitResult result;
+  if (ks.stage.status != StageStatus::PASSED || kl.stage.status != StageStatus::PASSED)
+    return result;
+  const auto validCandidate = [](const ChargedCandidate &candidate) {
+    return candidate.indices.size() == 3 && candidate.indices[0] >= 0 &&
+           finitePrefix(candidate.kaon, 9) && finitePrefix(candidate.tracks[0], 3) &&
+           finitePrefix(candidate.tracks[1], 3);
+  };
+  if (!validCandidate(ks) || !validCandidate(kl) || ks.indices[0] == kl.indices[0] ||
+      !finitePrefix(_baseKin.bhabha_mom, 4) || !finitePrefix(_baseKin.bhabha_mom_err, 4) ||
+      !finitePrefix(_baseKin.bhabha_vtx, 3))
+  {
+    result.stage = chargedError(_logger, ErrorHandling::ErrorCodes::RANGE, "Invalid PMDouble fit inputs");
+    return result;
+  }
+  const auto &cov1 = _dataAccess.GetVtxCov1();
+  const auto &cov4 = _dataAccess.GetVtxCov4();
+  const auto &cov6 = _dataAccess.GetVtxCov6();
+  const auto vertexErrors = [&](const ChargedCandidate &candidate, std::vector<Double_t> &errors) {
+    const auto vertex = static_cast<size_t>(candidate.indices[0]);
+    if (vertex >= cov1.size() || vertex >= cov4.size() || vertex >= cov6.size() ||
+        !std::isfinite(cov1[vertex]) || !std::isfinite(cov4[vertex]) || !std::isfinite(cov6[vertex]) ||
+        cov1[vertex] <= 0. || cov4[vertex] <= 0. || cov6[vertex] <= 0.)
+      return false;
+    errors = {std::sqrt(cov1[vertex]), std::sqrt(cov4[vertex]), std::sqrt(cov6[vertex])};
+    return true;
+  };
+  std::vector<Double_t> klVertexErrors;
+  const std::vector<Double_t> beamErrors = {
+      std::hypot(_dataAccess.GetBxErr(), _dataAccess.GetBlumx()),
+      _dataAccess.GetByErr(), std::hypot(_dataAccess.GetBzErr(), _dataAccess.GetBlumz())};
+  if (!vertexErrors(kl, klVertexErrors) ||
+      !finitePrefix(beamErrors, 3) ||
+      std::any_of(beamErrors.begin(), beamErrors.end(), [](Double_t x) { return x <= 0.; }))
+  {
+    result.stage = chargedError(_logger, ErrorHandling::ErrorCodes::RANGE, "Invalid PMDouble vertex errors");
+    return result;
+  }
+  const std::vector<Double_t> trackErrors[2] = {
+      {1.5 * 1.5 / 2., 1.5 * 1.5 / 2., 1.8 * 1.8 / 2.},
+      {1.5 * 1.5 / 2., 1.5 * 1.5 / 2., 1.8 * 1.8 / 2.}};
+  const std::vector<Double_t> ksPosition = {ks.kaon[6], ks.kaon[7], ks.kaon[8]};
+  const std::vector<Double_t> klPosition = {kl.kaon[6], kl.kaon[7], kl.kaon[8]};
+  fit.SetParameters(ks.tracks, trackErrors, kl.tracks, trackErrors, ksPosition,
+                    klPosition, klVertexErrors, _baseKin.bhabha_mom, _baseKin.bhabha_mom_err,
+                    _baseKin.bhabha_vtx, beamErrors);
+  const auto error = fit.Reconstruct();
+  if (error != ErrorHandling::ErrorCodes::NO_ERROR)
+  {
+    result.stage = chargedError(_logger, error, "Charged PMDouble fit failed");
+    return result;
+  }
+  fit.GetResults(result.parameters, result.errors, result.fittedParameters, result.fittedErrors,
+                 result.tracksKS, result.tracksKL, result.kaonKS, result.boostKS,
+                 result.kaonKL, result.boostKL, result.ip, result.phi, result.chi2, result.pulls);
+  if (!std::isfinite(result.chi2) || !finitePrefix(result.kaonKS, 9) || !finitePrefix(result.boostKS, 9) ||
+      !finitePrefix(result.kaonKL, 9) || !finitePrefix(result.boostKL, 9) || !finitePrefix(result.ip, 3) ||
+      !finitePrefix(result.phi, 7) || !finitePrefix(result.tracksKS[0], 4) ||
+      !finitePrefix(result.tracksKS[1], 4) || !finitePrefix(result.tracksKL[0], 4) ||
+      !finitePrefix(result.tracksKL[1], 4) || !finitePrefix(result.parameters, 22) ||
+      !finitePrefix(result.errors, 22) || !finitePrefix(result.fittedParameters, 22) ||
+      !finitePrefix(result.fittedErrors, 22))
+  {
+    result = ChargedDoubleFitResult{};
+    result.stage = chargedError(_logger, ErrorHandling::ErrorCodes::NAN_VAL, "Non-finite PMDouble fit result");
+    return result;
+  }
+  result.stage = {StageStatus::PASSED, ErrorHandling::ErrorCodes::NO_ERROR};
+  bool invalidPulls = result.pulls.size() != 22;
+  for (size_t i = 0; i < result.pulls.size() && i < 22; ++i)
+  {
+    if (i < 3 || i >= 19)
+    {
+      result.pulls[i] = -999.;
+      continue;
+    }
+    const double inputVariance = result.errors[i] * result.errors[i];
+    const double fittedVariance = result.fittedErrors[i] * result.fittedErrors[i];
+    if (!std::isfinite(result.pulls[i]) ||
+        inputVariance - fittedVariance <= 64. * std::numeric_limits<double>::epsilon() * inputVariance)
+    {
+      result.pulls[i] = -999.;
+      invalidPulls = true;
+    }
+  }
+  result.pullsStage = invalidPulls
+      ? chargedError(_logger, ErrorHandling::ErrorCodes::NAN_VAL, "Undefined PMDouble fit pulls")
+      : StageResult{StageStatus::PASSED, ErrorHandling::ErrorCodes::NO_ERROR};
+  return result;
+}
+
 StageResult AnalysisSegments::ValidateSelectedClusters(const std::vector<Int_t> &indices)
 {
   if (indices.size() != 4)

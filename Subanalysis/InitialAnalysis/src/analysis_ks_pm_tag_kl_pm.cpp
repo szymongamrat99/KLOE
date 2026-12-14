@@ -382,6 +382,7 @@ int RunKsTagFlow(TChain &chain, Controls::FileType &fileTypeOpt,
         delta("deltaTimePMRec", "KSRecTime", "KLPMRecTime", unit);
         delta("deltaTimePMBoost", "KSBoostTime", "KLPMBoostTime", unit);
         delta("deltaTimePMFit", "KSFitTime", "KLPMFitTime", unit);
+        delta("deltaTimePMDoubleFit", "KSPMDoubleFitTime", "KLPMDoubleFitTime", unit);
         delta("deltaTime3Pi0Rec", "KSRecTime", "KL3Pi0RecTime", unit);
         delta("deltaTimeBoostLor", "KSBoostTime", "KL3Pi0LorTime", unit);
         delta("deltaTimeCombinedFit", "KSCombinedFitTime", "KLCombinedFitTime", unit);

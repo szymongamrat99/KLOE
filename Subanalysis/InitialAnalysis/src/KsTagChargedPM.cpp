@@ -83,6 +83,7 @@ KsTagChargedPM::KsTagChargedPM(AnalysisSegments &segments, KLOE::BaseKinematics 
     : _segments(segments), _base(base), _obj(obj), _timesEnabled(modules.kaonProperTimes)
 {
   if (!modules.pmKinFit) return;
+  const char *fitName = "PM";
   try
   {
     const auto &settings = Utils::properties.at("variables").at("KinFit").at("PM");
@@ -95,19 +96,34 @@ KsTagChargedPM::KsTagChargedPM(AnalysisSegments &segments, KLOE::BaseKinematics 
         constraints != 2 || loops <= 0 || !std::isfinite(step) || step <= 0.)
       throw std::invalid_argument("Invalid PM fit layout or settings");
     _fit = std::make_unique<KLOE::PMKinFit>(freeVars, fixedVars, constraints, loops, step, logger);
+    fitName = "PMDouble";
+    const auto &doubleSettings = Utils::properties.at("variables").at("KinFit").at("PMDouble");
+    const int doubleFree = doubleSettings.at("freeVars").get<int>();
+    const int doubleFixed = doubleSettings.at("fixedVars").get<int>();
+    const int doubleConstraints = doubleSettings.at("numOfConstraints").get<int>();
+    const int doubleLoops = doubleSettings.at("loopCount").get<int>();
+    const double doubleStep = doubleSettings.at("chiSqrStep").get<double>();
+    if (doubleFree != 22 || doubleFixed != 0 ||
+        doubleConstraints != 6 || doubleLoops <= 0 || !std::isfinite(doubleStep) || doubleStep <= 0.)
+      throw std::invalid_argument("Invalid PMDouble fit layout or settings");
+    _doubleFit = std::make_unique<KLOE::PMDoubleKinFit>(doubleFree, doubleFixed, doubleConstraints,
+                                                        doubleLoops, doubleStep, logger);
   }
   catch (const nlohmann::json::exception &error)
   {
-    throw std::invalid_argument(std::string("Invalid PM fit configuration: ") + error.what());
+    throw std::invalid_argument(std::string("Invalid ") + fitName + " fit configuration: " + error.what());
   }
 }
 
 void KsTagChargedPM::reset()
 {
   _side = {};
+  _doubleResult = {};
   _preselection = {};
   _recTime = {}; _boostTime = {}; _fitTime = {};
+  _doubleKSTime = {}; _doubleKLTime = {};
   _recLab = _recCM = _boostLab = _boostCM = _fitLab = _fitCM = -999.;
+  _doubleKSLab = _doubleKSCM = _doubleKLLab = _doubleKLCM = -999.;
 }
 
 StageResult KsTagChargedPM::reconstruct(ChargedInputs &inputs, const ChargedCandidate &ks,
@@ -126,6 +142,7 @@ StageResult KsTagChargedPM::reconstruct(ChargedInputs &inputs, const ChargedCand
   _side.ipStage = _segments.ChargedIP(_side.boostStage, _side.boost, _side.ip);
   _side.qmissStage = _segments.ChargedQmiss(_side.candidate, _side.boostStage, _side.boost, _side.qmiss);
   if (_fit) _side.fit = _segments.FitChargedPM(*_fit, _side.candidate);
+  if (_doubleFit) _doubleResult = _segments.FitChargedPMDouble(*_doubleFit, ks, _side.candidate);
   if (_timesEnabled)
   {
     const auto rec = calculateTime(_obj, _side.candidate.stage, _side.candidate.kaon, ksIpStage, ksIp);
@@ -134,6 +151,12 @@ StageResult KsTagChargedPM::reconstruct(ChargedInputs &inputs, const ChargedCand
     _recTime = rec.stage; _recLab = rec.lab; _recCM = rec.cm;
     _boostTime = boost.stage; _boostLab = boost.lab; _boostCM = boost.cm;
     _fitTime = fit.stage; _fitLab = fit.lab; _fitCM = fit.cm;
+    const auto doubleKS = calculateTime(_obj, _doubleResult.stage, _doubleResult.boostKS,
+                                        _doubleResult.stage, _doubleResult.ip);
+    const auto doubleKL = calculateTime(_obj, _doubleResult.stage, _doubleResult.boostKL,
+                                        _doubleResult.stage, _doubleResult.ip);
+    _doubleKSTime = doubleKS.stage; _doubleKSLab = doubleKS.lab; _doubleKSCM = doubleKS.cm;
+    _doubleKLTime = doubleKL.stage; _doubleKLLab = doubleKL.lab; _doubleKLCM = doubleKL.cm;
   }
   (void)ksBoostStage;
   (void)ksBoost;
@@ -147,6 +170,28 @@ void KsTagChargedPM::addOutput(std::map<std::string, Int_t> &ints, std::map<std:
 {
   addStage(ints, "KLPMPreselection", _preselection);
   addSide(_side, ints, floats, intArrays, floatArrays, savePulls);
+  addStage(ints, "PMDoubleFit", _doubleResult.stage);
+  addStage(ints, "PMDoubleFitPulls", _doubleResult.pullsStage);
+  floats["Chi2PMDoubleKinFit"] = _doubleResult.stage.status == StageStatus::PASSED ? _doubleResult.chi2 : -999.;
+  floatArrays["ParamPMDouble"] = _doubleResult.parameters;
+  floatArrays["ErrorsPMDouble"] = _doubleResult.errors;
+  floatArrays["ParamPMDoubleFit"] = _doubleResult.fittedParameters;
+  floatArrays["ErrorsPMDoubleFit"] = _doubleResult.fittedErrors;
+  floatArrays["trk1PMDoubleFitKS"] = _doubleResult.tracksKS[0];
+  floatArrays["trk2PMDoubleFitKS"] = _doubleResult.tracksKS[1];
+  floatArrays["trk1PMDoubleFitKL"] = _doubleResult.tracksKL[0];
+  floatArrays["trk2PMDoubleFitKL"] = _doubleResult.tracksKL[1];
+  floatArrays["KchrecPMDoubleFitKS"] = _doubleResult.kaonKS;
+  floatArrays["KchboostPMDoubleFitKS"] = _doubleResult.boostKS;
+  floatArrays["KchrecPMDoubleFitKL"] = _doubleResult.kaonKL;
+  floatArrays["KchboostPMDoubleFitKL"] = _doubleResult.boostKL;
+  floatArrays["ipPMDoubleFit"] = _doubleResult.ip;
+  floatArrays["phiMomPMDoubleFit"] = _doubleResult.phi;
+  floatArrays["pullsPMDoubleFit"] = savePulls ? _doubleResult.pulls : std::vector<Double_t>{};
+  addStage(ints, "KSPMDoubleFitTime", _doubleKSTime);
+  addStage(ints, "KLPMDoubleFitTime", _doubleKLTime);
+  floats["KSPMDoubleFitTimeLAB"] = _doubleKSLab; floats["KSPMDoubleFitTimeCM"] = _doubleKSCM;
+  floats["KLPMDoubleFitTimeLAB"] = _doubleKLLab; floats["KLPMDoubleFitTimeCM"] = _doubleKLCM;
   addStage(ints, "KLCandidate", _side.candidate.stage);
   addStage(ints, "KLBoost", _side.boostStage);
   addStage(ints, "KLIP", _side.ipStage);

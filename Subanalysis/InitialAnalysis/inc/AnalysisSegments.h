@@ -9,6 +9,7 @@
 #include <threePi0KinFit.h>
 #include <trilaterationKinFit.h>
 #include <pmKinFit.h>
+#include <pmDoubleKinFit.h>
 
 #include <const.h>
 #include <cstddef>
@@ -60,6 +61,14 @@ struct ChargedFitResult
   StageResult pullsStage;
   std::vector<Double_t> parameters, errors, fittedParameters, fittedErrors;
   std::vector<Double_t> tracks[2], kaon, boost, ip, phi, pulls;
+  Double_t chi2 = 0.;
+};
+
+struct ChargedDoubleFitResult
+{
+  StageResult stage, pullsStage;
+  std::vector<Double_t> parameters, errors, fittedParameters, fittedErrors;
+  std::vector<Double_t> tracksKS[2], tracksKL[2], kaonKS, boostKS, kaonKL, boostKL, ip, phi, pulls;
   Double_t chi2 = 0.;
 };
 
@@ -168,6 +177,8 @@ public:
   StageResult ChargedQmiss(const ChargedCandidate &candidate, const StageResult &boost,
                            const std::vector<Double_t> &boosted, Double_t &qmiss);
   ChargedFitResult FitChargedPM(KLOE::PMKinFit &fit, const ChargedCandidate &candidate);
+  ChargedDoubleFitResult FitChargedPMDouble(KLOE::PMDoubleKinFit &fit,
+                                             const ChargedCandidate &ks, const ChargedCandidate &kl);
 
   TriangleResult ReconstructTriangle(const StageResult &fourGamma,
                                     const StageResult &boost, const std::vector<Double_t> &boosted,

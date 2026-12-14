@@ -206,6 +206,25 @@ najmniej dwóch wierzchołków naładowanych; kandydat KL wybierany jest z
 pozostałych po wyłączeniu wierzchołka KS. `KchrecKLPM` to pęd kandydata
 naładowanego KL, a statusy jego etapów nie są wymaganiami tagu.
 
+Przy `chargedKinFit` po znalezieniu KL wykonywany jest również łączony fit
+PMDouble, niezależnie od wyniku osobnych fitów PM. `PMDoubleFitStatus/Error`
+opisuje jego wynik; przy błędzie wektory są puste, a `Chi2PMDoubleKinFit`
+wynosi -999. Wyniki to `ParamPMDouble`, `ErrorsPMDouble`,
+`ParamPMDoubleFit`, `ErrorsPMDoubleFit`, `trk{1,2}PMDoubleFit{KS,KL}`,
+`KchrecPMDoubleFit{KS,KL}`, `KchboostPMDoubleFit{KS,KL}`, `ipPMDoubleFit`
+i `phiMomPMDoubleFit`. Wektory parametrów mają kolejno: wierzchołek KL
+(0–2), pędy śladów KS (3–8), KL (9–14), czteropęd φ (15–18)
+i wierzchołek Bhabha (19–21). Wierzchołek KS nie jest parametrem fitu;
+jego zmierzona pozycja służy wyłącznie do wyjściowego położenia i czasu KS.
+Sześć ograniczeń narzuca obie masy kaonów oraz zachowanie czteropędu;
+pozycje wierzchołków KL i Bhabha nie są nimi ograniczone.
+`pullsPMDoubleFit` przy `savePulls` ma dla tych nieograniczonych pozycji
+wartość -999. `PMDoubleFitPullsStatus/Error` dotyczy pozostałych pulli;
+inne niezdefiniowane pulle również mają wartość -999 i status `ERROR`.
+`KSPMDoubleFitTime`, `KLPMDoubleFitTime` i `deltaTimePMDoubleFit` używają
+wspólnego IP oraz pędów boost z fitu, w jednostkach τS. Fit oraz założenia
+o niepewnościach i IP wymagają walidacji fizycznej.
+
 Pipeline KL→3π⁰ zapisuje `KL3Pi0Preselection` i etapy neutralne:
 `neutralPreselection`, `neutralSixGamma`, `neutralFourGammaFit`,
 `neutralSixGammaWithFourTaken`, `triangleSelected`, `triangleAll`,

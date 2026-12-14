@@ -93,6 +93,10 @@ void createInput(const fs::path &path)
   vertex(1, 1, 2., goodMomentum);
   vertex(2, 1, 20., 100.);
   vertex(3, -1, 30., goodMomentum);
+  floats["pxtv"][6] = floats["pxtv"][7] = 4.;
+  floats["pytv"][6] = floats["pytv"][7] = -10.;
+  floats["pztv"][6] = goodMomentum; floats["pztv"][7] = -goodMomentum;
+  floats["vtxcov1"][3] = 0.16; floats["vtxcov4"][3] = 0.25; floats["vtxcov6"][3] = 0.36;
   ints["nclu"][0] = 3; ints["ntcl"][0] = 1; ints["asscl"][0] = 1;
   floats["enecl"][0] = 40.; floats["enecl"][1] = 20.; floats["enecl"][2] = 19.;
   tree.Fill();
@@ -217,10 +221,14 @@ void checkOutput(const fs::path &path, const std::vector<int> &expected)
   BOOST_REQUIRE_EQUAL(tree->GetEntries(), expected.size());
   Int_t nev = 0, ksStatus = 0, klStatus = 0, pmPre = 0, threePi0Pre = 0;
   Int_t neutralStatus = 0, sixGammaStatus = 0, ksFit = 0, klFit = 0, tagCutStatus = 0;
+  Int_t doubleFit = 0, doublePullsStatus = 0;
   Int_t mcflag = -1, mctruth = -1, hasKsPM = -1, generatedPhotonStatus = -1;
   bool ksFitConverged = false, klFitConverged = false;
   std::vector<Int_t> *ksIndices = nullptr, *klIndices = nullptr, *neutral = nullptr;
   std::vector<Double_t> *ksMc = nullptr;
+  std::vector<Double_t> *doubleKS = nullptr, *doubleKL = nullptr, *doublePhi = nullptr, *doublePulls = nullptr;
+  std::vector<Double_t> *doubleParams = nullptr, *doubleErrors = nullptr, *klPMParams = nullptr;
+  Double_t doubleChi2 = -999.;
   tree->SetBranchAddress("nev", &nev);
   tree->SetBranchAddress("KSCandidateStatus", &ksStatus);
   tree->SetBranchAddress("KLCandidateStatus", &klStatus);
@@ -231,6 +239,16 @@ void checkOutput(const fs::path &path, const std::vector<int> &expected)
   tree->SetBranchAddress("neutralSixGammaStatus", &sixGammaStatus);
   tree->SetBranchAddress("KSPMFitStatus", &ksFit);
   tree->SetBranchAddress("KLPMFitStatus", &klFit);
+  tree->SetBranchAddress("PMDoubleFitStatus", &doubleFit);
+  tree->SetBranchAddress("PMDoubleFitPullsStatus", &doublePullsStatus);
+  tree->SetBranchAddress("KchrecPMDoubleFitKS", &doubleKS);
+  tree->SetBranchAddress("KchrecPMDoubleFitKL", &doubleKL);
+  tree->SetBranchAddress("phiMomPMDoubleFit", &doublePhi);
+  tree->SetBranchAddress("pullsPMDoubleFit", &doublePulls);
+  tree->SetBranchAddress("ParamPMDouble", &doubleParams);
+  tree->SetBranchAddress("ErrorsPMDouble", &doubleErrors);
+  tree->SetBranchAddress("ParamPMKL", &klPMParams);
+  tree->SetBranchAddress("Chi2PMDoubleKinFit", &doubleChi2);
   tree->SetBranchAddress("vtakenKS", &ksIndices);
   tree->SetBranchAddress("vtakenKL", &klIndices);
   tree->SetBranchAddress("neutralCluList", &neutral);
@@ -256,6 +274,14 @@ void checkOutput(const fs::path &path, const std::vector<int> &expected)
     klFitConverged = klFitConverged || klFit == 1;
     BOOST_CHECK_EQUAL(neutralStatus, 1);
     BOOST_CHECK(pmPre == 1 || pmPre == 2);
+    if (klStatus != 1)
+    {
+      BOOST_CHECK_EQUAL(doubleFit, 0);
+      BOOST_REQUIRE(doubleKS);
+      BOOST_CHECK(doubleKS->empty());
+    }
+    else
+      BOOST_CHECK(doubleFit == 1 || doubleFit == 3);
     BOOST_CHECK(threePi0Pre == 1 || threePi0Pre == 2);
     BOOST_CHECK(sixGammaStatus == 0 || sixGammaStatus == 1 || sixGammaStatus == 2 || sixGammaStatus == 3);
     BOOST_REQUIRE(ksIndices); BOOST_REQUIRE(klIndices); BOOST_REQUIRE(neutral);
@@ -265,6 +291,34 @@ void checkOutput(const fs::path &path, const std::vector<int> &expected)
       BOOST_CHECK_EQUAL(klIndices->at(0), 3);
       BOOST_CHECK_EQUAL(klStatus, 1);
       BOOST_CHECK(*neutral == std::vector<Int_t>{2});
+      BOOST_REQUIRE_EQUAL(doubleFit, 1);
+      BOOST_REQUIRE(doubleKS); BOOST_REQUIRE(doubleKL); BOOST_REQUIRE(doublePhi); BOOST_REQUIRE(doublePulls);
+      BOOST_REQUIRE(doubleParams); BOOST_REQUIRE(doubleErrors); BOOST_REQUIRE(klPMParams);
+      BOOST_REQUIRE_EQUAL(doubleKS->size(), 10);
+      BOOST_REQUIRE_EQUAL(doubleKL->size(), 10);
+      BOOST_REQUIRE_EQUAL(doublePhi->size(), 7);
+      BOOST_CHECK(std::isfinite(doubleChi2));
+      BOOST_REQUIRE_EQUAL(doublePulls->size(), 22);
+      BOOST_REQUIRE_EQUAL(doubleParams->size(), 22);
+      BOOST_REQUIRE_EQUAL(doubleErrors->size(), 22);
+      BOOST_REQUIRE_EQUAL(klFit, 1);
+      BOOST_REQUIRE_EQUAL(klPMParams->size(), 16);
+      BOOST_CHECK_CLOSE(doubleParams->at(0), 30., 0.0001);
+      BOOST_CHECK_CLOSE(klPMParams->at(0), 30., 0.0001);
+      BOOST_CHECK_SMALL(doubleKS->at(6) - 2., 1e-8);
+      BOOST_CHECK_SMALL(doubleKL->at(6) - 30., 1e-8);
+      BOOST_CHECK_CLOSE(doubleErrors->at(0), 0.4, 0.001);
+      BOOST_CHECK_CLOSE(doubleErrors->at(1), 0.5, 0.001);
+      BOOST_CHECK_CLOSE(doubleErrors->at(2), 0.6, 0.001);
+      for (size_t parameter : {0, 1, 2, 19, 20, 21})
+        BOOST_CHECK_EQUAL(doublePulls->at(parameter), -999.);
+      BOOST_CHECK(doublePullsStatus == 1 || doublePullsStatus == 3);
+      BOOST_CHECK(std::all_of(doublePulls->begin(), doublePulls->end(),
+                              [](Double_t value) { return std::isfinite(value); }));
+      BOOST_CHECK_SMALL(doubleKS->at(5) - PhysicsConstants::mK0, 0.1);
+      BOOST_CHECK_SMALL(doubleKL->at(5) - PhysicsConstants::mK0, 0.1);
+      for (size_t component = 0; component < 4; ++component)
+        BOOST_CHECK_SMALL(doublePhi->at(component) - doubleKS->at(component) - doubleKL->at(component), 0.1);
     }
   }
   BOOST_CHECK_MESSAGE(ksFitConverged, "At least one KS PM fit should converge");
@@ -291,6 +345,71 @@ void checkOutput(const fs::path &path, const std::vector<int> &expected)
   BOOST_CHECK_EQUAL(dataCounts.at("tagCut/InvMassKch"), 4);
   BOOST_CHECK_EQUAL(dataCounts.at("selected"), static_cast<Long64_t>(expected.size()));
 }
+}
+
+BOOST_AUTO_TEST_CASE(pm_double_fit_enforces_both_masses_and_conservation)
+{
+  PhysicsConstants::mK0 = 497.611;
+  PhysicsConstants::mPiCh = 139.57039;
+  auto *logger = new ErrorHandling::ErrorLogs();
+  KLOE::PMDoubleKinFit fit(22, 0, 6, 50, 0.000001, *logger);
+  const std::vector<Double_t> ksTracks[2] = {{210., 50., 5.}, {-210., 50., 5.}};
+  const std::vector<Double_t> klTracks[2] = {{5., -45., 210.}, {5., -45., -210.}};
+  const std::vector<Double_t> trackErrors[2] = {{1.125, 1.125, 1.62}, {1.125, 1.125, 1.62}};
+  const std::vector<Double_t> ksVertex = {1., 1., 1.}, klVertex = {20., 2., 1.};
+  const std::vector<Double_t> vertexErrors = {0.3, 0.3, 0.3};
+  const std::vector<Double_t> phi = {10., 10., 10., 1020.}, phiErrors = {1., 1., 1., 1.};
+  const std::vector<Double_t> beam = {0., 0., 0.}, beamErrors = {1., 1., 1.};
+  fit.SetParameters(ksTracks, trackErrors, klTracks, trackErrors, ksVertex,
+                    klVertex, vertexErrors, phi, phiErrors, beam, beamErrors);
+  BOOST_REQUIRE(fit.Reconstruct() == ErrorHandling::ErrorCodes::NO_ERROR);
+  std::vector<Double_t> params, errors, fitted, fittedErrors, tracksKS[2], tracksKL[2];
+  std::vector<Double_t> kaonKS, boostKS, kaonKL, boostKL, ip, phiFit, pulls;
+  Double_t chi2 = 0.;
+  fit.GetResults(params, errors, fitted, fittedErrors, tracksKS, tracksKL, kaonKS, boostKS,
+                 kaonKL, boostKL, ip, phiFit, chi2, pulls);
+  BOOST_REQUIRE_EQUAL(params.size(), 22);
+  BOOST_REQUIRE_EQUAL(fitted.size(), 22);
+  BOOST_REQUIRE_EQUAL(kaonKS.size(), 10);
+  BOOST_REQUIRE_EQUAL(kaonKL.size(), 10);
+  BOOST_REQUIRE_EQUAL(phiFit.size(), 7);
+  BOOST_CHECK_SMALL(kaonKS[5] - PhysicsConstants::mK0, 0.01);
+  BOOST_CHECK_SMALL(kaonKL[5] - PhysicsConstants::mK0, 0.01);
+  for (size_t i = 0; i < 4; ++i)
+    BOOST_CHECK_SMALL(phiFit[i] - kaonKS[i] - kaonKL[i], 0.01);
+  for (size_t i = 0; i < 3; ++i)
+  {
+    BOOST_CHECK_CLOSE(params[i], klVertex[i], 1e-8);
+    BOOST_CHECK_CLOSE(kaonKS[6 + i], ksVertex[i], 1e-8);
+    BOOST_CHECK_CLOSE(kaonKL[6 + i], klVertex[i], 1e-8);
+  }
+  BOOST_CHECK(std::isfinite(chi2));
+
+  const auto originalFitted = fitted;
+  const auto originalIP = ip;
+  const std::vector<Double_t> otherKSVertex = {4., 5., 6.};
+  fit.SetParameters(ksTracks, trackErrors, klTracks, trackErrors, otherKSVertex,
+                    klVertex, vertexErrors, phi, phiErrors, beam, beamErrors);
+  BOOST_REQUIRE(fit.Reconstruct() == ErrorHandling::ErrorCodes::NO_ERROR);
+  fit.GetResults(params, errors, fitted, fittedErrors, tracksKS, tracksKL, kaonKS, boostKS,
+                 kaonKL, boostKL, ip, phiFit, chi2, pulls);
+  for (size_t i = 0; i < fitted.size(); ++i)
+    BOOST_CHECK_SMALL(fitted[i] - originalFitted[i], 1e-8);
+  for (size_t i = 0; i < 3; ++i)
+  {
+    BOOST_CHECK_SMALL(ip[i] - originalIP[i], 1e-8);
+    BOOST_CHECK_CLOSE(kaonKS[6 + i], otherKSVertex[i], 1e-8);
+  }
+
+  const std::vector<Double_t> otherKLVertex = {20., 2., 1.5};
+  fit.SetParameters(ksTracks, trackErrors, klTracks, trackErrors, otherKSVertex,
+                    otherKLVertex, vertexErrors, phi, phiErrors, beam, beamErrors);
+  BOOST_REQUIRE(fit.Reconstruct() == ErrorHandling::ErrorCodes::NO_ERROR);
+  fit.GetResults(params, errors, fitted, fittedErrors, tracksKS, tracksKL, kaonKS, boostKS,
+                 kaonKL, boostKL, ip, phiFit, chi2, pulls);
+  for (size_t i = 0; i < 3; ++i)
+    BOOST_CHECK_CLOSE(params[i], otherKLVertex[i], 1e-8);
+  BOOST_CHECK_CLOSE(ip[2] - originalIP[2], 0.5, 1e-6);
 }
 
 BOOST_AUTO_TEST_CASE(ks_tag_is_independent_of_kl_selection)
@@ -407,6 +526,54 @@ BOOST_AUTO_TEST_CASE(ks_tag_is_independent_of_kl_selection)
   std::ofstream((tmp / "cuts.json").string()) << cutsJson;
   run(5);
   checkOutput(dir / (prefix + "DOUBLE_PICH_KL_CONTROL_SAMPLE_TAG_5.root"), {1, 2, 3, 4});
+
+  active.modules.pmKinFit = false;
+  run(6);
+  TFile disabledFit((dir / (prefix + "DOUBLE_PICH_KL_CONTROL_SAMPLE_TAG_6.root")).string().c_str(), "READ");
+  auto *disabledTree = dynamic_cast<TTree *>(disabledFit.Get("h1"));
+  BOOST_REQUIRE(disabledTree);
+  BOOST_REQUIRE_EQUAL(disabledTree->GetEntries(), 4);
+  Int_t disabledPM = -1, disabledDouble = -1;
+  disabledTree->SetBranchAddress("KLPMFitStatus", &disabledPM);
+  disabledTree->SetBranchAddress("PMDoubleFitStatus", &disabledDouble);
+  for (Long64_t i = 0; i < disabledTree->GetEntries(); ++i)
+  {
+    disabledTree->GetEntry(i);
+    BOOST_CHECK_EQUAL(disabledPM, 0);
+    BOOST_CHECK_EQUAL(disabledDouble, 0);
+  }
+  active.modules.pmKinFit = true;
+
+  const auto originalDouble = Utils::properties["variables"]["KinFit"]["PMDouble"];
+  Utils::properties["variables"]["KinFit"]["PMDouble"]["loopCount"] = 1;
+  run(10);
+  TFile failedDouble((dir / (prefix + "DOUBLE_PICH_KL_CONTROL_SAMPLE_TAG_10.root")).string().c_str(), "READ");
+  auto *failedDoubleTree = dynamic_cast<TTree *>(failedDouble.Get("h1"));
+  BOOST_REQUIRE(failedDoubleTree);
+  BOOST_REQUIRE_EQUAL(failedDoubleTree->GetEntries(), 4);
+  Int_t failedDoubleStatus = 0, failedDoubleEvent = 0;
+  std::vector<Double_t> *failedDoubleKaon = nullptr;
+  failedDoubleTree->SetBranchAddress("PMDoubleFitStatus", &failedDoubleStatus);
+  failedDoubleTree->SetBranchAddress("KchrecPMDoubleFitKS", &failedDoubleKaon);
+  failedDoubleTree->SetBranchAddress("nev", &failedDoubleEvent);
+  bool sawDoubleFailure = false;
+  for (Long64_t i = 0; i < failedDoubleTree->GetEntries(); ++i)
+  {
+    failedDoubleTree->GetEntry(i);
+    if (failedDoubleEvent == 2)
+    {
+      BOOST_CHECK_EQUAL(failedDoubleStatus, 3);
+      BOOST_REQUIRE(failedDoubleKaon);
+      BOOST_CHECK(failedDoubleKaon->empty());
+      sawDoubleFailure = true;
+    }
+  }
+  BOOST_CHECK(sawDoubleFailure);
+  Utils::properties["variables"]["KinFit"]["PMDouble"] = nullptr;
+  TChain invalidDoubleChain("h1");
+  BOOST_REQUIRE(invalidDoubleChain.Add(input.string().c_str()));
+  BOOST_CHECK_NE(InitialAnalysis_ks_pm_tag_kl_pm(invalidDoubleChain, type, *logger, object, true, 11), 0);
+  Utils::properties["variables"]["KinFit"]["PMDouble"] = originalDouble;
 
   active.cuts.cutSet = KLOE::SelectionCode::DOUBLE_PICH_KL_CONTROL_SAMPLE_TAG;
   const auto originalPM = Utils::properties["variables"]["KinFit"]["PM"];

@@ -56,8 +56,12 @@ private:
   KLOE::pm00 &_obj;
   bool _timesEnabled;
   std::unique_ptr<KLOE::PMKinFit> _fit;
+  std::unique_ptr<KLOE::PMDoubleKinFit> _doubleFit;
   Side _side;
+  ChargedDoubleFitResult _doubleResult;
   StageResult _preselection, _recTime, _boostTime, _fitTime;
+  StageResult _doubleKSTime, _doubleKLTime;
   Double_t _recLab = -999., _recCM = -999., _boostLab = -999., _boostCM = -999.;
   Double_t _fitLab = -999., _fitCM = -999.;
+  Double_t _doubleKSLab = -999., _doubleKSCM = -999., _doubleKLLab = -999., _doubleKLCM = -999.;
 };

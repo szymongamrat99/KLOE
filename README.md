@@ -102,6 +102,18 @@ reconstruction failures are recorded in statuses but do not reject the tag.
 The PM fit uses legacy track, vertex and Bhabha uncertainties and needs
 physics validation. Times are in units of τS; rec/boost times use `ipKS`,
 fit times use `ipPMFitKS`, and `deltaTime*` means KL minus KS.
+`chargedKinFit` also enables the independent KL PM fit and the joint PMDouble
+fit after a successful tag and KL charged candidate. PMDouble constrains both
+π⁺π⁻ masses to mK and conserves four-momentum; the charged-vertex input is the
+KL decay vertex, and its interaction point uses the KL boost direction. The
+measured KS decay vertex is retained only for its output position and time.
+It uses the same track and vertex uncertainty conventions as PM and requires
+`variables.KinFit.PMDouble` in `properties.json` (22 free parameters, six
+constraints; see the properties template). These assumptions and the fit
+output require physics validation. A nonconvergent PMDouble fit records an error
+status and empty results; it does not reject the tag.
+`pullsPMDoubleFit` uses -999 for the unconstrained vertex parameters; see
+the status glossary for the parameter order and result branches.
 MC truth flags are annotations; DATA output retains the same MC branches with
 zero/empty values while MC input branches are not read when classification
 is disabled.
