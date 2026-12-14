@@ -41,8 +41,10 @@ StageResult candidateResult(ErrorHandling::ErrorLogs &logger, ErrorHandling::Err
 AnalysisSegments::AnalysisSegments(const KLOE::DataAccessWrapper &dataAccess,
                                    KLOE::BaseKinematics &baseKin,
                                    KLOE::pm00 &obj,
-                                   ErrorHandling::ErrorLogs &logger)
-    : _dataAccess(dataAccess), _baseKin(baseKin), _obj(obj), _logger(logger) {}
+                                   ErrorHandling::ErrorLogs &logger,
+                                   Bool_t mcTruthMatchingEnabled)
+    : _dataAccess(dataAccess), _baseKin(baseKin), _obj(obj), _logger(logger),
+      _mcTruthMatchingEnabled(mcTruthMatchingEnabled) {}
 
 // MC Truth classification of events
 void AnalysisSegments::MCTruthClassification()
@@ -70,7 +72,8 @@ void AnalysisSegments::MCTruthClassification()
 }
 
 ErrorHandling::ErrorCodes AnalysisSegments::GeneratedVariablesFetch(KLOE::KaonProperTimes &kaonTimesMC, Int_t nPhotons,
-                                                                    RegenerationTruth &regeneration)
+                                                                    RegenerationTruth &regeneration,
+                                                                    std::vector<std::vector<Double_t>> *generatedPhotons)
 {
   // Temporary objects
   std::vector<std::vector<Double_t>>
@@ -139,6 +142,8 @@ ErrorHandling::ErrorCodes AnalysisSegments::GeneratedVariablesFetch(KLOE::KaonPr
   if (error != ErrorHandling::ErrorCodes::NO_ERROR)
     return error;
 
+  if (generatedPhotons)
+    *generatedPhotons = pgammaMC;
   std::vector<Double_t> kaonChMom = {_baseKin.Kchmc[0], _baseKin.Kchmc[1], _baseKin.Kchmc[2], _baseKin.Kchmc[3]},
                         kaonChPos = {_baseKin.Kchmc[6], _baseKin.Kchmc[7], _baseKin.Kchmc[8]},
                         kaonNeMom = {_baseKin.Knemc[0], _baseKin.Knemc[1], _baseKin.Knemc[2], _baseKin.Knemc[3]},
@@ -147,7 +152,7 @@ ErrorHandling::ErrorCodes AnalysisSegments::GeneratedVariablesFetch(KLOE::KaonPr
 
   kaonTimesMC = _obj.CalculateKaonProperTimes(kaonChMom, kaonChPos, kaonNeMom, kaonNePos, ipPos);
 
-  if (_baseKin.mctruth == 1 || _baseKin.mctruth == 2)
+  if (_baseKin.mctruth == 1 || _baseKin.mctruth == 2 || _baseKin.mctruth == 4)
   {
     if (trkMC.size() < 2 || trkMC[0].size() < 4 || trkMC[1].size() < 4)
       return ErrorHandling::ErrorCodes::IMPROPER_MCTRUTH;
@@ -231,6 +236,7 @@ StageResult AnalysisSegments::NeutralPartPreselectionChecks(Int_t nPhotons, Doub
 
 StageResult AnalysisSegments::ReconstructFourGamma(KLOE::TrilaterationReconstructionKinFit &fit)
 {
+  _lastNeutralTruthMatch = {};
   if (_baseKin.neutralCluList.size() < 4)
     return {StageStatus::FAILED, ErrorHandling::ErrorCodes::LESS_THAN_FOUR_NEUTRAL_CLUSTERS};
 
@@ -249,8 +255,8 @@ StageResult AnalysisSegments::ReconstructFourGamma(KLOE::TrilaterationReconstruc
   _baseKin.gammaMomTriKinFit3 = gammaMom[2];
   _baseKin.gammaMomTriKinFit4 = gammaMom[3];
 
-  if (_baseKin.mcflag == 1)
-    _genVarClassifier.MCvsReconstructedClustersComparator(_baseKin.neutralCluList, _baseKin.g4takenTriKinFit, _dataAccess.GetPNum1(), _baseKin.ntmc, _dataAccess.GetMother(), _dataAccess.GetVtxMC(), _dataAccess.GetPidMC(), _dataAccess.GetKine(), _dataAccess.GetKinMom(), _baseKin.goodClustersTriKinFit);
+  if (_mcTruthMatchingEnabled && _baseKin.mcflag == 1)
+    _lastNeutralTruthMatch = MatchNeutralClusters(_baseKin.g4takenTriKinFit, _baseKin.goodClustersTriKinFit);
   return {StageStatus::PASSED, error};
 }
 
@@ -258,6 +264,7 @@ StageResult AnalysisSegments::ReconstructSixGamma(KLOE::NeutralReconstruction &r
                                                     KLOE::kaonNeutral &kaon,
                                                     std::vector<KLOE::neutralParticle> &photons)
 {
+  _lastNeutralTruthMatch = {};
   if (photons.size() < 6)
     return {StageStatus::ERROR, ErrorHandling::ErrorCodes::INVALID_PHOTON_NUMBER};
   if (_baseKin.neutralCluList.size() < 6)
@@ -284,7 +291,7 @@ StageResult AnalysisSegments::ReconstructSixGamma(KLOE::NeutralReconstruction &r
   if (!std::isfinite(_baseKin.bestError) || !finitePrefix(kaon.total, 10))
     return chargedError(_logger, ErrorHandling::ErrorCodes::NAN_VAL, "Non-finite six-gamma reconstruction");
 
-  if (_baseKin.mcflag == 1)
+  if (_mcTruthMatchingEnabled && _baseKin.mcflag == 1)
   {
     std::vector<Int_t> positions;
     for (const auto cluster : _baseKin.g6takenSix)
@@ -298,7 +305,7 @@ StageResult AnalysisSegments::ReconstructSixGamma(KLOE::NeutralReconstruction &r
       }
       positions.push_back(static_cast<Int_t>(std::distance(_baseKin.neutralCluList.begin(), it)));
     }
-    _genVarClassifier.MCvsReconstructedClustersComparator(_baseKin.neutralCluList, positions, _dataAccess.GetPNum1(), _baseKin.ntmc, _dataAccess.GetMother(), _dataAccess.GetVtxMC(), _dataAccess.GetPidMC(), _dataAccess.GetKine(), _dataAccess.GetKinMom(), _baseKin.goodClustersSix);
+    _lastNeutralTruthMatch = MatchNeutralClusters(positions, _baseKin.goodClustersSix);
   }
   return {StageStatus::PASSED, error};
 }
@@ -308,6 +315,7 @@ StageResult AnalysisSegments::ReconstructSixGammaWithFourTaken(KLOE::NeutralReco
                                                                  KLOE::kaonNeutral &kaon,
                                                                  std::vector<KLOE::neutralParticle> &photons)
 {
+  _lastNeutralTruthMatch = {};
   if (fourGamma.status != StageStatus::PASSED)
     return {};
 
@@ -326,9 +334,33 @@ StageResult AnalysisSegments::ReconstructSixGammaWithFourTaken(KLOE::NeutralReco
   const auto error = reconstruction.ReconstructSixGammaVertexWithFourTaken(_baseKin.cluster, _baseKin.neutralCluList, _baseKin.g4takenTriKinFit, _baseKin.g6takenSixFourTaken, _baseKin.bestErrorFourTaken, kaon, photons);
   if (error != ErrorHandling::ErrorCodes::NO_ERROR)
     return {StageStatus::ERROR, error};
-  if (_baseKin.mcflag == 1)
-    _genVarClassifier.MCvsReconstructedClustersComparator(_baseKin.neutralCluList, _baseKin.g6takenSixFourTaken, _dataAccess.GetPNum1(), _baseKin.ntmc, _dataAccess.GetMother(), _dataAccess.GetVtxMC(), _dataAccess.GetPidMC(), _dataAccess.GetKine(), _dataAccess.GetKinMom(), _baseKin.goodClustersSixFourTaken);
+  if (_mcTruthMatchingEnabled && _baseKin.mcflag == 1)
+    _lastNeutralTruthMatch = MatchNeutralClusters(_baseKin.g6takenSixFourTaken, _baseKin.goodClustersSixFourTaken);
   return {StageStatus::PASSED, error};
+}
+
+StageResult AnalysisSegments::MatchNeutralClusters(const std::vector<Int_t> &positions, std::vector<Int_t> &matched)
+{
+  matched.clear();
+  const auto &pnum = _dataAccess.GetPNum1();
+  const auto &vtx = _dataAccess.GetVtxMC();
+  const auto &mother = _dataAccess.GetMother();
+  const auto &pid = _dataAccess.GetPidMC();
+  const auto &kine = _dataAccess.GetKine();
+  const auto &kinmom = _dataAccess.GetKinMom();
+  if (_baseKin.ntmc < 0 || kine.size() < static_cast<size_t>(_baseKin.ntmc) ||
+      vtx.size() < static_cast<size_t>(_baseKin.ntmc) || pid.size() < static_cast<size_t>(_baseKin.ntmc))
+    return chargedError(_logger, ErrorHandling::ErrorCodes::IMPROPER_MCTRUTH, "Incomplete MC cluster matching inputs");
+  for (Int_t i = 0; i < _baseKin.ntmc; ++i)
+    if (vtx[i] <= 0 || static_cast<size_t>(vtx[i]) > mother.size() || static_cast<size_t>(vtx[i]) > kinmom.size())
+      return chargedError(_logger, ErrorHandling::ErrorCodes::IMPROPER_MCTRUTH, "Invalid MC vertex for cluster matching");
+  for (const auto position : positions)
+    if (position < 0 || static_cast<size_t>(position) >= _baseKin.neutralCluList.size() ||
+        _baseKin.neutralCluList[position] <= 0 || static_cast<size_t>(_baseKin.neutralCluList[position]) > pnum.size())
+      return chargedError(_logger, ErrorHandling::ErrorCodes::IMPROPER_MCTRUTH, "Missing MC cluster association");
+  _genVarClassifier.MCvsReconstructedClustersComparator(_baseKin.neutralCluList, positions, pnum,
+      _baseKin.ntmc, mother, vtx, pid, kine, kinmom, matched);
+  return {StageStatus::PASSED, ErrorHandling::ErrorCodes::NO_ERROR};
 }
 
 StageResult AnalysisSegments::ValidateChargedInputs(const ChargedInputs &inputs)
@@ -584,6 +616,35 @@ StageResult AnalysisSegments::ChargedQmiss(const ChargedCandidate &candidate, co
   return {StageStatus::PASSED, ErrorHandling::ErrorCodes::NO_ERROR};
 }
 
+StageResult AnalysisSegments::ChargedMomentumFromVertex(const ChargedCandidate &candidate,
+                                                       std::vector<Double_t> &kaon)
+{
+  kaon.clear();
+  if (candidate.stage.status != StageStatus::PASSED)
+    return {};
+  if (!finitePrefix(candidate.kaon, 9) || !finitePrefix(_baseKin.bhabha_vtx, 3))
+    return chargedError(_logger, ErrorHandling::ErrorCodes::RANGE, "Invalid charged flight direction");
+  ChargedCandidate direction = candidate;
+  for (size_t i = 0; i < 3; ++i)
+    direction.kaon[i] = candidate.kaon[6 + i] - _baseKin.bhabha_vtx[i];
+  const auto stage = ChargedBoost(direction, kaon);
+  if (stage.status != StageStatus::PASSED)
+    return stage;
+  const auto &beam = _baseKin.bhabha_mom;
+  const Double_t oppositeEnergy = beam[3] - kaon[3];
+  Double_t oppositeMass2 = oppositeEnergy * oppositeEnergy;
+  for (size_t i = 0; i < 3; ++i)
+    oppositeMass2 -= std::pow(beam[i] - kaon[i], 2);
+  const Double_t kaonMass2 = std::pow(PhysicsConstants::mK0, 2);
+  if (!std::isfinite(oppositeMass2) || oppositeEnergy <= 0. ||
+      std::abs(oppositeMass2 - kaonMass2) > 1e-8 * beam[3] * beam[3])
+  {
+    kaon.clear();
+    return chargedError(_logger, ErrorHandling::ErrorCodes::RANGE, "No physical two-kaon flight solution");
+  }
+  return stage;
+}
+
 ChargedFitResult AnalysisSegments::FitChargedPM(KLOE::PMKinFit &fit, const ChargedCandidate &candidate)
 {
   ChargedFitResult result;
@@ -655,6 +716,101 @@ ChargedFitResult AnalysisSegments::FitChargedPM(KLOE::PMKinFit &fit, const Charg
   }
   else
     result.pullsStage = {StageStatus::PASSED, ErrorHandling::ErrorCodes::NO_ERROR};
+  return result;
+}
+
+ChargedDoubleFitResult AnalysisSegments::FitChargedPMDouble(KLOE::PMDoubleKinFit &fit,
+                                                             const ChargedCandidate &ks,
+                                                             const ChargedCandidate &kl)
+{
+  ChargedDoubleFitResult result;
+  if (ks.stage.status != StageStatus::PASSED || kl.stage.status != StageStatus::PASSED)
+    return result;
+  const auto validCandidate = [](const ChargedCandidate &candidate) {
+    return candidate.indices.size() == 3 && candidate.indices[0] >= 0 &&
+           finitePrefix(candidate.kaon, 9) && finitePrefix(candidate.tracks[0], 3) &&
+           finitePrefix(candidate.tracks[1], 3);
+  };
+  if (!validCandidate(ks) || !validCandidate(kl) || ks.indices[0] == kl.indices[0] ||
+      !finitePrefix(_baseKin.bhabha_mom, 4) || !finitePrefix(_baseKin.bhabha_mom_err, 4) ||
+      !finitePrefix(_baseKin.bhabha_vtx, 3))
+  {
+    result.stage = chargedError(_logger, ErrorHandling::ErrorCodes::RANGE, "Invalid PMDouble fit inputs");
+    return result;
+  }
+  const auto &cov1 = _dataAccess.GetVtxCov1();
+  const auto &cov4 = _dataAccess.GetVtxCov4();
+  const auto &cov6 = _dataAccess.GetVtxCov6();
+  const auto vertexErrors = [&](const ChargedCandidate &candidate, std::vector<Double_t> &errors) {
+    const auto vertex = static_cast<size_t>(candidate.indices[0]);
+    if (vertex >= cov1.size() || vertex >= cov4.size() || vertex >= cov6.size() ||
+        !std::isfinite(cov1[vertex]) || !std::isfinite(cov4[vertex]) || !std::isfinite(cov6[vertex]) ||
+        cov1[vertex] <= 0. || cov4[vertex] <= 0. || cov6[vertex] <= 0.)
+      return false;
+    errors = {std::sqrt(cov1[vertex]), std::sqrt(cov4[vertex]), std::sqrt(cov6[vertex])};
+    return true;
+  };
+  std::vector<Double_t> klVertexErrors;
+  const std::vector<Double_t> beamErrors = {
+      std::hypot(_dataAccess.GetBxErr(), _dataAccess.GetBlumx()),
+      _dataAccess.GetByErr(), std::hypot(_dataAccess.GetBzErr(), _dataAccess.GetBlumz())};
+  if (!vertexErrors(kl, klVertexErrors) ||
+      !finitePrefix(beamErrors, 3) ||
+      std::any_of(beamErrors.begin(), beamErrors.end(), [](Double_t x) { return x <= 0.; }))
+  {
+    result.stage = chargedError(_logger, ErrorHandling::ErrorCodes::RANGE, "Invalid PMDouble vertex errors");
+    return result;
+  }
+  const std::vector<Double_t> trackErrors[2] = {
+      {1.5 * 1.5 / 2., 1.5 * 1.5 / 2., 1.8 * 1.8 / 2.},
+      {1.5 * 1.5 / 2., 1.5 * 1.5 / 2., 1.8 * 1.8 / 2.}};
+  const std::vector<Double_t> ksPosition = {ks.kaon[6], ks.kaon[7], ks.kaon[8]};
+  const std::vector<Double_t> klPosition = {kl.kaon[6], kl.kaon[7], kl.kaon[8]};
+  fit.SetParameters(ks.tracks, trackErrors, kl.tracks, trackErrors, ksPosition,
+                    klPosition, klVertexErrors, _baseKin.bhabha_mom, _baseKin.bhabha_mom_err,
+                    _baseKin.bhabha_vtx, beamErrors);
+  const auto error = fit.Reconstruct();
+  if (error != ErrorHandling::ErrorCodes::NO_ERROR)
+  {
+    result.stage = chargedError(_logger, error, "Charged PMDouble fit failed");
+    return result;
+  }
+  fit.GetResults(result.parameters, result.errors, result.fittedParameters, result.fittedErrors,
+                 result.tracksKS, result.tracksKL, result.kaonKS, result.boostKS,
+                 result.kaonKL, result.boostKL, result.ip, result.phi, result.chi2, result.pulls);
+  if (!std::isfinite(result.chi2) || !finitePrefix(result.kaonKS, 9) || !finitePrefix(result.boostKS, 9) ||
+      !finitePrefix(result.kaonKL, 9) || !finitePrefix(result.boostKL, 9) || !finitePrefix(result.ip, 3) ||
+      !finitePrefix(result.phi, 7) || !finitePrefix(result.tracksKS[0], 4) ||
+      !finitePrefix(result.tracksKS[1], 4) || !finitePrefix(result.tracksKL[0], 4) ||
+      !finitePrefix(result.tracksKL[1], 4) || !finitePrefix(result.parameters, 22) ||
+      !finitePrefix(result.errors, 22) || !finitePrefix(result.fittedParameters, 22) ||
+      !finitePrefix(result.fittedErrors, 22))
+  {
+    result = ChargedDoubleFitResult{};
+    result.stage = chargedError(_logger, ErrorHandling::ErrorCodes::NAN_VAL, "Non-finite PMDouble fit result");
+    return result;
+  }
+  result.stage = {StageStatus::PASSED, ErrorHandling::ErrorCodes::NO_ERROR};
+  bool invalidPulls = result.pulls.size() != 22;
+  for (size_t i = 0; i < result.pulls.size() && i < 22; ++i)
+  {
+    if (i < 3 || i >= 19)
+    {
+      result.pulls[i] = -999.;
+      continue;
+    }
+    const double inputVariance = result.errors[i] * result.errors[i];
+    const double fittedVariance = result.fittedErrors[i] * result.fittedErrors[i];
+    if (!std::isfinite(result.pulls[i]) ||
+        inputVariance - fittedVariance <= 64. * std::numeric_limits<double>::epsilon() * inputVariance)
+    {
+      result.pulls[i] = -999.;
+      invalidPulls = true;
+    }
+  }
+  result.pullsStage = invalidPulls
+      ? chargedError(_logger, ErrorHandling::ErrorCodes::NAN_VAL, "Undefined PMDouble fit pulls")
+      : StageResult{StageStatus::PASSED, ErrorHandling::ErrorCodes::NO_ERROR};
   return result;
 }
 
@@ -817,20 +973,28 @@ TriangleSixResult AnalysisSegments::ReconstructTriangleSix(const StageResult &si
                                                             const StageResult &boost, const std::vector<Double_t> &boosted,
                                                             const StageResult &ipStage, const std::vector<Double_t> &ip)
 {
+  return ReconstructTriangleSix(sixGamma, _baseKin.g6takenSix, boost, boosted, ipStage, ip);
+}
+
+TriangleSixResult AnalysisSegments::ReconstructTriangleSix(const StageResult &sixGamma,
+                                                            const std::vector<Int_t> &clusterNumbers,
+                                                            const StageResult &boost, const std::vector<Double_t> &boosted,
+                                                            const StageResult &ipStage, const std::vector<Double_t> &ip)
+{
   TriangleSixResult result;
   result.stage = ValidateTriangleInputs(sixGamma, boost, boosted, ipStage, ip);
   if (result.stage.status != StageStatus::PASSED)
     return result;
-  if (_baseKin.g6takenSix.size() != 6)
+  if (clusterNumbers.size() != 6)
   {
     result.stage = chargedError(_logger, ErrorHandling::ErrorCodes::RANGE, "Expected six selected clusters");
     return result;
   }
-  for (const auto clusterNumber : _baseKin.g6takenSix)
+  for (const auto clusterNumber : clusterNumbers)
   {
     const auto selected = std::find(_baseKin.neutralCluList.begin(), _baseKin.neutralCluList.end(), clusterNumber);
     if (selected == _baseKin.neutralCluList.end() ||
-        std::count(_baseKin.g6takenSix.begin(), _baseKin.g6takenSix.end(), clusterNumber) != 1)
+        std::count(clusterNumbers.begin(), clusterNumbers.end(), clusterNumber) != 1)
     {
       result.stage = chargedError(_logger, ErrorHandling::ErrorCodes::RANGE, "Invalid full six-gamma cluster selection");
       return result;
@@ -900,6 +1064,98 @@ TriangleSixResult AnalysisSegments::ReconstructTriangleSix(const StageResult &si
   result.kaon[5] = std::sqrt(mass2);
   if (!finitePrefix(result.kaon, 10))
     result.stage = chargedError(_logger, ErrorHandling::ErrorCodes::NAN_VAL, "Non-finite six-gamma vertex");
+  return result;
+}
+
+TriangleTwoResult AnalysisSegments::ReconstructTriangleTwo(const StageResult &clusters,
+                                                            const StageResult &boost,
+                                                            const std::vector<Double_t> &boosted,
+                                                            const StageResult &ipStage,
+                                                            const std::vector<Double_t> &ip)
+{
+  TriangleTwoResult result;
+  result.stage = ValidateTriangleInputs(clusters, boost, boosted, ipStage, ip);
+  if (result.stage.status != StageStatus::PASSED)
+    return result;
+  if (_baseKin.neutralCluList.size() < 2)
+  {
+    result.stage = {StageStatus::FAILED, ErrorHandling::ErrorCodes::NO_ERROR};
+    return result;
+  }
+  for (const Int_t cluster : _baseKin.neutralCluList)
+  {
+    if (cluster <= 0 ||
+        std::count(_baseKin.neutralCluList.begin(), _baseKin.neutralCluList.end(), cluster) != 1)
+    {
+      result.stage = chargedError(_logger, ErrorHandling::ErrorCodes::RANGE, "Invalid two-photon cluster number");
+      return result;
+    }
+    for (size_t component = 0; component < 5; ++component)
+      if (static_cast<size_t>(cluster) > _baseKin.cluster[component].size() ||
+          !std::isfinite(_baseKin.cluster[component][cluster - 1]))
+      {
+        result.stage = chargedError(_logger, ErrorHandling::ErrorCodes::RANGE, "Invalid two-photon cluster");
+        return result;
+      }
+    if (_baseKin.cluster[4][cluster - 1] <= 0.)
+    {
+      result.stage = chargedError(_logger, ErrorHandling::ErrorCodes::RANGE, "Invalid two-photon energy");
+      return result;
+    }
+  }
+
+  Double_t neutralMomentum[4];
+  for (size_t i = 0; i < 4; ++i)
+    neutralMomentum[i] = _baseKin.bhabha_mom[i] - boosted[i];
+  auto beam = _baseKin.bhabha_mom;
+  auto interactionPoint = ip;
+  bool found = false;
+  for (size_t first = 0; first + 1 < _baseKin.neutralCluList.size(); ++first)
+    for (size_t second = first + 1; second < _baseKin.neutralCluList.size(); ++second)
+    {
+      const Int_t numbers[2] = {_baseKin.neutralCluList[first], _baseKin.neutralCluList[second]};
+      Double_t pair[2][5] = {}, vertex[4] = {}, residuals[2] = {};
+      Double_t residualSum = 0., spread = 0.;
+      for (size_t i = 0; i < 2; ++i)
+        for (size_t j = 0; j < 5; ++j)
+          pair[i][j] = _baseKin.cluster[j][numbers[i] - 1];
+      const Int_t error = neu_triangle(&residualSum, &spread, pair, interactionPoint.data(), beam.data(),
+                                       neutralMomentum, vertex, residuals, _logger, 2);
+      if (error != 0 || (found && spread >= result.vertexSpread))
+        continue;
+      TriangleTwoResult candidate;
+      candidate.indices = {static_cast<Int_t>(first), static_cast<Int_t>(second)};
+      candidate.residuals.assign(residuals, residuals + 2);
+      candidate.residualSum = residualSum;
+      candidate.vertexSpread = spread;
+      candidate.pion.assign(10, 0.);
+      for (size_t i = 0; i < 2; ++i)
+      {
+        candidate.photons[i].resize(4);
+        neutral_mom(pair[i][0], pair[i][1], pair[i][2], pair[i][4], vertex, candidate.photons[i].data());
+        for (size_t j = 0; j < 4; ++j)
+          candidate.pion[j] += candidate.photons[i][j];
+      }
+      const double momentum2 = candidate.pion[0] * candidate.pion[0] +
+                               candidate.pion[1] * candidate.pion[1] +
+                               candidate.pion[2] * candidate.pion[2];
+      const double mass2 = candidate.pion[3] * candidate.pion[3] - momentum2;
+      if (!finitePrefix(candidate.photons[0], 4) || !finitePrefix(candidate.photons[1], 4) ||
+          !std::isfinite(mass2) || mass2 < 0.)
+      {
+        chargedError(_logger, ErrorHandling::ErrorCodes::NAN_VAL, "Invalid two-photon momentum or mass");
+        continue;
+      }
+      candidate.pion[4] = std::sqrt(momentum2);
+      candidate.pion[5] = std::sqrt(mass2);
+      for (size_t i = 0; i < 4; ++i)
+        candidate.pion[6 + i] = vertex[i];
+      candidate.stage = {StageStatus::PASSED, ErrorHandling::ErrorCodes::NO_ERROR};
+      result = std::move(candidate);
+      found = true;
+    }
+  if (!found)
+    result.stage = chargedError(_logger, ErrorHandling::ErrorCodes::TRIANGLE_REC, "Two-photon triangle failed");
   return result;
 }
 

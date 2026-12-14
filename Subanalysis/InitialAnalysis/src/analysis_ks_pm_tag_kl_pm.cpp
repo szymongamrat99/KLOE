@@ -1,6 +1,8 @@
 #include "../inc/initialanalysis.hpp"
 #include "../inc/AnalysisSegments.h"
 #include "../inc/auxiliary_methods.h"
+#include "../inc/KsTagFlow.h"
+#include "../inc/KsTagThreePi0.h"
 
 #include <AnalysisManager.h>
 #include <ConfigManager.h>
@@ -95,41 +97,41 @@ void addSide(const std::string &name, const ChargedSide &side,
 }
 }
 
-int InitialAnalysis_ks_pm_tag_kl_pm(TChain &chain, Controls::FileType &fileTypeOpt,
-                                   ErrorHandling::ErrorLogs &logger, KLOE::pm00 &obj,
-                                   bool singleFile, Int_t jobNumber)
+int RunKsTagFlow(TChain &chain, Controls::FileType &fileTypeOpt,
+                 ErrorHandling::ErrorLogs &logger, KLOE::pm00 &obj,
+                 bool singleFile, Int_t jobNumber)
 {
   auto &config = KLOE::AnalysisConfig::getInstance();
   const auto &active = config.GetActiveHypothesisConfig();
   const auto selection = active.cuts.cutSet;
-  const bool signalSelection = selection == KLOE::SelectionCode::DOUBLE_PICH_KL_CONTROL_SAMPLE_SIGNAL_FINAL_AFTER_TAG;
   const bool tagSelection = selection == KLOE::SelectionCode::DOUBLE_PICH_KL_CONTROL_SAMPLE_TAG;
   const bool isMC = fileTypeOpt != Controls::FileType::DATA;
-  if (config.activeHypothesis != KLOE::HypothesisCode::TAG_KS_PM || (!tagSelection && !signalSelection))
+  const bool readMC = isMC && active.modules.classifyMCVariables;
+  if (config.activeHypothesis != KLOE::HypothesisCode::TAG_KS_PM || !tagSelection)
   {
-    std::cerr << "ERROR: TAG_KS_PM requires a DOUBLE_PICH_KL tag or signal cut set." << std::endl;
+    std::cerr << "ERROR: TAG_KS_PM reconstruction requires DOUBLE_PICH_KL_CONTROL_SAMPLE_TAG; "
+                 "signal selection is performed on the output tree." << std::endl;
     return 1;
   }
-  if (active.modules.momentumSmearing || (active.modules.signalOnly && (!isMC || !active.modules.classifyMCVariables)))
+  if (active.modules.momentumSmearing || active.modules.signalOnly)
   {
-    std::cerr << "ERROR: TAG_KS_PM does not support momentum smearing; signalOnly requires classified MC." << std::endl;
+    std::cerr << "ERROR: The inclusive TAG_KS_PM sample does not support momentum smearing or signalOnly." << std::endl;
     return 1;
   }
 
-  KLOE::DataAccessWrapper data(chain, logger, false, true);
+  KLOE::DataAccessWrapper data(chain, logger, false, true,
+                               readMC);
   if (!data.Initialize())
   {
     std::cerr << "ERROR: Failed to initialize TAG_KS_PM input." << std::endl;
     return 1;
   }
 
-  std::unique_ptr<StatisticalCutter> tagCutter, signalCuts;
+  std::unique_ptr<StatisticalCutter> tagCutter;
   try
   {
     tagCutter = std::make_unique<StatisticalCutter>(Paths::cutlimitsName, active.signal,
         KLOE::SelectionCode::DOUBLE_PICH_KL_CONTROL_SAMPLE_TAG, logger);
-    if (signalSelection)
-      signalCuts = std::make_unique<StatisticalCutter>(Paths::cutlimitsName, active.signal, selection, logger);
   }
   catch (const std::exception &error)
   {
@@ -138,29 +140,21 @@ int InitialAnalysis_ks_pm_tag_kl_pm(TChain &chain, Controls::FileType &fileTypeO
   }
   auto &tagCuts = *tagCutter;
 
-  ChargedSide ks, kl;
+  ChargedSide ks;
+  std::vector<std::unique_ptr<KsTagSignalPipeline>> signalPipelines;
   const double invalid = std::numeric_limits<double>::quiet_NaN();
   const auto registerCuts = [&](StatisticalCutter &cutter)
   {
     cutter.RegisterVariableGetter("InvMassKch", [&]() {
       return ks.candidate.stage.status == StageStatus::PASSED ? ks.candidate.kaon[5] : invalid;
     });
-    cutter.RegisterVariableGetter("InvMassKch2", [&]() {
-      return kl.candidate.stage.status == StageStatus::PASSED ? kl.candidate.kaon[5] : invalid;
-    });
     cutter.RegisterCentralValueGetter("InvMassKch", []() { return PhysicsConstants::mK0; });
-    cutter.RegisterCentralValueGetter("InvMassKch2", []() { return PhysicsConstants::mK0; });
     cutter.RegisterVariableGetter("QmissKS", [&]() { return ks.qmissStage.status == StageStatus::PASSED ? ks.qmiss : invalid; });
-    cutter.RegisterVariableGetter("QmissKL", [&]() { return kl.qmissStage.status == StageStatus::PASSED ? kl.qmiss : invalid; });
     cutter.RegisterVariableGetter("Chi2PMKSKinFit", [&]() { return ks.fit.stage.status == StageStatus::PASSED ? ks.fit.chi2 : invalid; });
-    cutter.RegisterVariableGetter("Chi2PMKLKinFit", [&]() { return kl.fit.stage.status == StageStatus::PASSED ? kl.fit.chi2 : invalid; });
     cutter.SetStrictMode(true);
   };
   registerCuts(tagCuts);
-  if (signalCuts)
-    registerCuts(*signalCuts);
-  if (tagCuts.GetCuts().empty() || !tagCuts.ValidateConfiguration() ||
-      (signalCuts && (signalCuts->GetCuts().empty() || !signalCuts->ValidateConfiguration())))
+  if (tagCuts.GetCuts().empty() || !tagCuts.ValidateConfiguration())
   {
     std::cerr << "ERROR: Missing or invalid TAG_KS_PM cuts in " << Paths::cutlimitsName << std::endl;
     return 1;
@@ -233,19 +227,32 @@ int InitialAnalysis_ks_pm_tag_kl_pm(TChain &chain, Controls::FileType &fileTypeO
   const std::string fileType = fileIndex == 0 ? "DATA" : fileIndex == 1 ? "ALL_PHYS" :
                                fileIndex == 2 ? "ALL_PHYS2" : "ALL_PHYS3";
   const std::string selectionName = obj.SelectionCodeToString(selection);
-  const std::string outputBase = baseNames[fileIndex] + "_TAG_KS_PM_NoSmearing_" +
-                                 KLOE::channName.at(active.signal).Data() + "_" + selectionName;
+  const std::string modeName = "TAG_KS_PM";
+  const std::string outputBase = baseNames[fileIndex] + "_" + modeName + "_NoSmearing_" + selectionName;
   const std::string rootDir = Paths::customRootResultsPath;
   const std::string outputDir = (singleFile ? rootDir : obj.CreateDatedFolder(rootDir)) +
-                                "/" + fileType + "_TAG_KS_PM_NoSmearing";
+                                "/" + fileType + "_" + modeName + "_NoSmearing";
   SplitFileWriter writer(outputBase, 1.5 * 1024 * 1024 * 1024 * 0.01, false, outputDir,
-                         "file_lumi_" + fileType + "_TAG_KS_PM_" + selectionName + ".log",
+                         "file_lumi_" + fileType + "_" + modeName + "_" + selectionName + ".log",
                          fileTypeOpt, singleFile, jobNumber);
   KLOE::BaseKinematics base;
   AnalysisSegments segments(data, base, obj, logger);
+  try
+  {
+    signalPipelines.push_back(std::make_unique<KsTagChargedPM>(segments, base, obj, logger, active.modules));
+    signalPipelines.push_back(std::make_unique<KsTagThreePi0>(segments, base, data, obj, logger, active.modules));
+    signalPipelines.push_back(std::make_unique<KsTagChargedPMPi0>(
+        segments, base, logger, active.modules.triangleReconstruction));
+  }
+  catch (const std::exception &error)
+  {
+    std::cerr << "ERROR: Cannot initialize KL signal reconstruction: " << error.what() << std::endl;
+    return 1;
+  }
   int treeNumber = -1;
   std::string inputFile;
-  Long64_t read = 0, tagPreselected = 0, tags = 0, signalPreselected = 0, selected = 0;
+  Long64_t read = 0, tagPreselected = 0, tags = 0, selected = 0;
+  std::map<std::string, Long64_t> signalPreselected;
   boost::progress_display show_progress(data.GetEntries());
 
   for (; data.Next(); ++show_progress)
@@ -268,38 +275,59 @@ int InitialAnalysis_ks_pm_tag_kl_pm(TChain &chain, Controls::FileType &fileTypeO
     ++read;
     base.resize();
     ks = ChargedSide{};
-    kl = ChargedSide{};
+    for (auto &pipeline : signalPipelines) pipeline->reset();
     base.bhabha_vtx = {data.GetBx(), data.GetBy(), data.GetBz()};
     base.bhabha_mom = {data.GetBpx(), data.GetBpy(), data.GetBpz(), data.GetBRoots()};
     base.bhabha_mom_err = {data.GetBpxErr(), data.GetBpyErr(), data.GetBpzErr(), data.GetBRootsErr()};
-    base.ntmc = data.GetNTMC(); base.nvtxmc = data.GetNVtxMC();
     base.nclu = data.GetNClu(); base.ntcl = data.GetNTCl();
-    base.pidmc = data.GetPidMC(); base.vtxmc = data.GetVtxMC(); base.mother = data.GetMother();
     const auto copyArray = [](const auto &source, auto &destination) {
       destination.assign(source.begin(), source.end());
     };
-    copyArray(data.GetXvMC(), base.xvmc); copyArray(data.GetYvMC(), base.yvmc);
-    copyArray(data.GetZvMC(), base.zvmc); copyArray(data.GetPxMC(), base.pxmc);
-    copyArray(data.GetPyMC(), base.pymc); copyArray(data.GetPzMC(), base.pzmc);
+    if (readMC)
+    {
+      base.ntmc = data.GetNTMC(); base.nvtxmc = data.GetNVtxMC();
+      base.pidmc = data.GetPidMC(); base.vtxmc = data.GetVtxMC(); base.mother = data.GetMother();
+      copyArray(data.GetXvMC(), base.xvmc); copyArray(data.GetYvMC(), base.yvmc);
+      copyArray(data.GetZvMC(), base.zvmc); copyArray(data.GetPxMC(), base.pxmc);
+      copyArray(data.GetPyMC(), base.pymc); copyArray(data.GetPzMC(), base.pzmc);
+    }
+    else
+    {
+      base.ntmc = 0; base.nvtxmc = 0;
+    }
     copyArray(data.GetXCl(), base.cluster[0]); copyArray(data.GetYCl(), base.cluster[1]);
     copyArray(data.GetZCl(), base.cluster[2]); copyArray(data.GetTCl(), base.cluster[3]);
     copyArray(data.GetEneCl(), base.cluster[4]);
     base.mcflag = isMC ? 1 : 0;
     KLOE::KaonProperTimes mcTimes;
+    std::vector<std::vector<Double_t>> generatedPhotons;
     RegenerationTruth regeneration;
     auto generatedError = ErrorHandling::ErrorCodes::NO_ERROR;
-    if (isMC && active.modules.classifyMCVariables)
+    if (readMC)
     {
       segments.MCTruthClassification();
-      generatedError = segments.GeneratedVariablesFetch(mcTimes, 0, regeneration);
+      generatedError = segments.GeneratedVariablesFetch(mcTimes, 6, regeneration, &generatedPhotons);
       if (generatedError != ErrorHandling::ErrorCodes::NO_ERROR)
         LOG_PHYSICS_ERROR(logger, generatedError, base.mctruth, ErrorHandling::LogFiles::LogType::ERROR);
+    }
+    StageResult generatedPhotonStage;
+    if (readMC && base.mctruth == 4)
+    {
+      const bool valid = generatedError == ErrorHandling::ErrorCodes::NO_ERROR && generatedPhotons.size() == 6 &&
+          std::all_of(generatedPhotons.begin(), generatedPhotons.end(), [](const auto &photon) {
+            return photon.size() >= 4 &&
+                   std::all_of(photon.begin(), photon.begin() + 4, [](double x) { return std::isfinite(x); });
+          });
+      generatedPhotonStage = {valid ? StageStatus::PASSED : StageStatus::ERROR,
+                              valid ? ErrorHandling::ErrorCodes::NO_ERROR : ErrorHandling::ErrorCodes::IMPROPER_MCTRUTH};
+      if (!valid)
+        LOG_PHYSICS_ERROR(logger, generatedPhotonStage.error, base.mctruth, ErrorHandling::LogFiles::LogType::ERROR);
     }
     const std::map<std::string, Int_t> truthFlags = {
         {"hasKsPM", base.has_ks_pm}, {"hasKlPM", base.has_kl_pm}, {"has000", base.has_000},
         {"hasSemileptonic", base.has_semileptonic}, {"has_ks_00", base.has_ks_00}, {"has_kl_00", base.has_kl_00}};
     const auto count = [&](const std::string &stage) {
-      writer.CountStage(stage, isMC, base.mctruth, truthFlags, isMC && active.modules.classifyMCVariables);
+      writer.CountStage(stage, isMC, base.mctruth, truthFlags, readMC);
     };
     const auto neutralStage = segments.CollectNeutralClusters(20.);
     ChargedInputs inputs;
@@ -310,8 +338,8 @@ int InitialAnalysis_ks_pm_tag_kl_pm(TChain &chain, Controls::FileType &fileTypeO
         StageResult{base.chargedVtxList.empty() ? StageStatus::FAILED : StageStatus::PASSED,
                     base.chargedVtxList.empty() ? ErrorHandling::ErrorCodes::NO_VTX_WITH_OPPOSITE_TRACKS
                                                 : ErrorHandling::ErrorCodes::NO_ERROR};
-    StageResult signalPreselection, tagCutStage, signalCutStage;
-    TimeResult ksRecTime, ksBoostTime, ksFitTime, klRecTime, klBoostTime, klFitTime;
+    StageResult tagCutStage;
+    TimeResult ksRecTime, ksBoostTime, ksFitTime;
     std::map<std::string, Int_t> ints;
     std::map<std::string, Double_t> floats;
     std::map<std::string, std::vector<Int_t>> intArrays;
@@ -327,11 +355,8 @@ int InitialAnalysis_ks_pm_tag_kl_pm(TChain &chain, Controls::FileType &fileTypeO
       addStage(ints, "neutralClusters", neutralStage);
       addStage(ints, "chargedInputs", inputsStage);
       addStage(ints, "tagPreselection", tagPreselection);
-      addStage(ints, "signalPreselection", signalPreselection);
       addStage(ints, "tagCuts", tagCutStage);
-      addStage(ints, "signalCuts", signalCutStage);
       addSide("KS", ks, ints, floats, intArrays, floatArrays, config.output.savePulls);
-      addSide("KL", kl, ints, floats, intArrays, floatArrays, config.output.savePulls);
       const auto addTime = [&](const std::string &name, const TimeResult &time)
       {
         addStage(ints, name, time.stage);
@@ -339,21 +364,41 @@ int InitialAnalysis_ks_pm_tag_kl_pm(TChain &chain, Controls::FileType &fileTypeO
         floats[name + "CM"] = time.cm;
       };
       addTime("KSRecTime", ksRecTime); addTime("KSBoostTime", ksBoostTime); addTime("KSFitTime", ksFitTime);
-      addTime("KLRecTime", klRecTime); addTime("KLBoostTime", klBoostTime); addTime("KLFitTime", klFitTime);
-      floats["deltaTimeRecCM"] = ksRecTime.stage.status == StageStatus::PASSED && klRecTime.stage.status == StageStatus::PASSED
-                                      ? klRecTime.cm - ksRecTime.cm : -999.;
-      floats["deltaTimeBoostCM"] = ksBoostTime.stage.status == StageStatus::PASSED && klBoostTime.stage.status == StageStatus::PASSED
-                                        ? klBoostTime.cm - ksBoostTime.cm : -999.;
-      floats["deltaTimeFitCM"] = ksFitTime.stage.status == StageStatus::PASSED && klFitTime.stage.status == StageStatus::PASSED
-                                      ? klFitTime.cm - ksFitTime.cm : -999.;
-      floats["deltaTimeRecLAB"] = ksRecTime.stage.status == StageStatus::PASSED && klRecTime.stage.status == StageStatus::PASSED
-                                       ? klRecTime.lab - ksRecTime.lab : -999.;
-      floats["deltaTimeBoostLAB"] = ksBoostTime.stage.status == StageStatus::PASSED && klBoostTime.stage.status == StageStatus::PASSED
-                                         ? klBoostTime.lab - ksBoostTime.lab : -999.;
-      floats["deltaTimeFitLAB"] = ksFitTime.stage.status == StageStatus::PASSED && klFitTime.stage.status == StageStatus::PASSED
-                                       ? klFitTime.lab - ksFitTime.lab : -999.;
-      const bool validMcTimes = isMC && active.modules.classifyMCVariables && active.modules.kaonProperTimes &&
-                                base.mctruth == 7 && generatedError == ErrorHandling::ErrorCodes::NO_ERROR;
+      for (const auto &pipeline : signalPipelines)
+        pipeline->addOutput(ints, floats, intArrays, floatArrays, config.output.savePulls);
+      const auto delta = [&](const std::string &name, const std::string &ksTime, const std::string &klTime,
+                             const std::string &unit)
+      {
+        const auto ksStatus = ints.find(ksTime + "Status");
+        const auto klStatus = ints.find(klTime + "Status");
+        floats[name + unit] = ksStatus != ints.end() && klStatus != ints.end() &&
+            ksStatus->second == static_cast<Int_t>(StageStatus::PASSED) &&
+            klStatus->second == static_cast<Int_t>(StageStatus::PASSED)
+            ? floats[klTime + unit] - floats[ksTime + unit] : -999.;
+      };
+      for (const auto *unit : {"CM", "LAB"})
+      {
+        delta("deltaTimeRec", "KSRecTime", "KLPMRecTime", unit);
+        delta("deltaTimeBoost", "KSBoostTime", "KLPMBoostTime", unit);
+        delta("deltaTimeFit", "KSFitTime", "KLPMFitTime", unit);
+        delta("deltaTimePMRec", "KSRecTime", "KLPMRecTime", unit);
+        delta("deltaTimePMBoost", "KSBoostTime", "KLPMBoostTime", unit);
+        delta("deltaTimePMFit", "KSFitTime", "KLPMFitTime", unit);
+        delta("deltaTimePMDoubleFit", "KSPMDoubleFitTime", "KLPMDoubleFitTime", unit);
+        delta("deltaTime3Pi0Rec", "KSRecTime", "KL3Pi0RecTime", unit);
+        delta("deltaTimeBoostLor", "KSBoostTime", "KL3Pi0LorTime", unit);
+        delta("deltaTimeCombinedFit", "KSCombinedFitTime", "KLCombinedFitTime", unit);
+      }
+      floats["KLLorTimeLAB"] = floats["KL3Pi0LorTimeLAB"];
+      floats["KLLorTimeCM"] = floats["KL3Pi0LorTimeCM"];
+      addStage(ints, "KLLorTime", {static_cast<StageStatus>(ints["KL3Pi0LorTimeStatus"]),
+                                     static_cast<ErrorHandling::ErrorCodes>(ints["KL3Pi0LorTimeError"])});
+      addStage(ints, "KLTriangleSixTime",
+               {static_cast<StageStatus>(ints["KL3Pi0TriangleTimeStatus"]),
+                static_cast<ErrorHandling::ErrorCodes>(ints["KL3Pi0TriangleTimeError"])});
+      const bool validMcTimes = readMC && active.modules.kaonProperTimes &&
+                                (base.mctruth == 4 || base.mctruth == 7) &&
+                                generatedError == ErrorHandling::ErrorCodes::NO_ERROR;
       floats["KaonKSTimeCMMC"] = validMcTimes ? mcTimes.kaon1TimeCM : -999.;
       floats["KaonKLTimeCMMC"] = validMcTimes ? mcTimes.kaon2TimeCM : -999.;
       intArrays["chargedVtxList"] = base.chargedVtxList;
@@ -374,6 +419,16 @@ int InitialAnalysis_ks_pm_tag_kl_pm(TChain &chain, Controls::FileType &fileTypeO
       copyArray(data.GetZv(), floatArrays["zv"]);
       floatArrays["trk1KSmc"] = base.trkKSmc[0]; floatArrays["trk2KSmc"] = base.trkKSmc[1];
       floatArrays["trk1KLmc"] = base.trkKLmc[0]; floatArrays["trk2KLmc"] = base.trkKLmc[1];
+      const bool validTracks = readMC && base.mctruth == 4 &&
+                               generatedError == ErrorHandling::ErrorCodes::NO_ERROR;
+      floatArrays["trk1MC"] = validTracks ? base.trk1MC : std::vector<Double_t>{};
+      floatArrays["trk2MC"] = validTracks ? base.trk2MC : std::vector<Double_t>{};
+      addStage(ints, "generatedPhotons", generatedPhotonStage);
+      ints["generatedPhotonCount"] = static_cast<Int_t>(generatedPhotons.size());
+      for (size_t i = 0; i < 6; ++i)
+        floatArrays["photonMC" + std::to_string(i + 1)] = generatedPhotonStage.status == StageStatus::PASSED
+            ? std::vector<Double_t>(generatedPhotons[i].begin(), generatedPhotons[i].begin() + 4)
+            : std::vector<Double_t>{};
       regeneration.AddTo(ints, floats, floatArrays, active.modules.kaonProperTimes);
     };
     count("input");
@@ -425,51 +480,20 @@ int InitialAnalysis_ks_pm_tag_kl_pm(TChain &chain, Controls::FileType &fileTypeO
     ++tags;
     count("tagCuts");
 
-    signalPreselection = {base.chargedVtxList.size() >= 2 ? StageStatus::PASSED : StageStatus::FAILED,
-                          base.chargedVtxList.size() >= 2 ? ErrorHandling::ErrorCodes::NO_ERROR
-                                                          : ErrorHandling::ErrorCodes::NO_VTX_WITH_OPPOSITE_TRACKS};
-    if (signalPreselection.status == StageStatus::PASSED)
+    for (auto &pipeline : signalPipelines)
     {
-      ++signalPreselected;
-      count("signalPreselection");
-      kl.candidate = segments.ReconstructKlPm(inputs, ks.candidate);
-      if (kl.candidate.stage.status == StageStatus::PASSED)
+      auto signalInputs = inputs;
+      pipeline->reconstruct(signalInputs, ks.candidate, ks.boostStage, ks.boost,
+                            ks.ipStage, ks.ip, ks.fit, neutralStage);
+      if (pipeline->preselection().status == StageStatus::PASSED)
       {
-        count("signalCandidate");
-        kl.boostStage = segments.ChargedBoost(kl.candidate, kl.boost);
-        kl.ipStage = segments.ChargedIP(kl.boostStage, kl.boost, kl.ip);
-        kl.qmissStage = segments.ChargedQmiss(kl.candidate, kl.boostStage, kl.boost, kl.qmiss);
-        if (fit)
-          kl.fit = segments.FitChargedPM(*fit, kl.candidate);
-        if (active.modules.kaonProperTimes)
-        {
-          klRecTime = calculateTime(obj, kl.candidate.stage, kl.candidate.kaon, ks.ipStage, ks.ip);
-          klBoostTime = calculateTime(obj, kl.boostStage, kl.boost, ks.ipStage, ks.ip);
-          klFitTime = calculateTime(obj, kl.fit.stage, kl.fit.boost, ks.fit.stage, ks.fit.ip);
-        }
+        ++signalPreselected[pipeline->name()];
+        count(std::string("signal/") + pipeline->name() + "/preselection");
       }
+      if (pipeline->candidate().status == StageStatus::PASSED)
+        count(std::string("signal/") + pipeline->name() + "/candidate");
     }
     updateOutput();
-    if (signalCuts)
-    {
-      if (config.output.saveBeforeCuts)
-        writer.FillSnapshot("BeforeSignalCuts", ints, floats, intArrays, floatArrays);
-      if (signalPreselection.status != StageStatus::PASSED || kl.candidate.stage.status != StageStatus::PASSED)
-        continue;
-      signalCuts->UpdateStats(base.mctruth);
-      std::vector<size_t> signalPrefix;
-      for (const auto index : signalCuts->GetVisibleCuts())
-      {
-        signalPrefix.push_back(index);
-        if (!signalCuts->PassCuts(signalPrefix))
-          break;
-        count("signalCut/" + signalCuts->GetCuts()[index].cutId);
-      }
-      const bool signalPassed = signalCuts->PassAllCuts();
-      signalCutStage = {signalPassed ? StageStatus::PASSED : StageStatus::FAILED, ErrorHandling::ErrorCodes::NO_ERROR};
-      if (!signalPassed)
-        continue;
-    }
     ++selected;
     count("selected");
     updateOutput();
@@ -482,10 +506,24 @@ int InitialAnalysis_ks_pm_tag_kl_pm(TChain &chain, Controls::FileType &fileTypeO
     return 1;
   }
   std::cout << "KS tag flow: read=" << read << " tag preselection=" << tagPreselected
-            << " tag cuts=" << tags << " signal preselection=" << signalPreselected
+            << " tag cuts=" << tags
             << " selected=" << selected << std::endl;
+  for (const auto &entry : signalPreselected)
+    std::cout << "  " << entry.first << " preselection=" << entry.second << std::endl;
   tagCuts.CutSummary();
-  if (signalCuts)
-    signalCuts->CutSummary();
   return 0;
+}
+
+int InitialAnalysis_ks_pm_tag(TChain &chain, Controls::FileType &fileTypeOpt,
+                              ErrorHandling::ErrorLogs &logger, KLOE::pm00 &obj,
+                              bool singleFile, Int_t jobNumber)
+{
+  return RunKsTagFlow(chain, fileTypeOpt, logger, obj, singleFile, jobNumber);
+}
+
+int InitialAnalysis_ks_pm_tag_kl_pm(TChain &chain, Controls::FileType &fileTypeOpt,
+                                   ErrorHandling::ErrorLogs &logger, KLOE::pm00 &obj,
+                                   bool singleFile, Int_t jobNumber)
+{
+  return InitialAnalysis_ks_pm_tag(chain, fileTypeOpt, logger, obj, singleFile, jobNumber);
 }

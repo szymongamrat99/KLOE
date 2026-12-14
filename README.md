@@ -64,47 +64,126 @@ export ANALYSIS_CONFIG_FILE=analysis_config.json
 
 This rebuilds the project (Release) and runs `./bin/KLSPM00 <file_list.txt>` from the `build/` directory. `<file_list.txt>` lists the input ROOT files for the `TChain`.
 
-### Initial analysis: KS charged tag and KL charged signal
+### Initial analysis: inclusive KS charged tag
 
 Set `ANALYSIS_CONFIG_FILE=analysis_config_MC_ks_pm_tag.json`, enable
 `flags.initialAnalysisExec.flag`, and select **4** in the initial-analysis
-menu. The active hypothesis must be `TAG_KS_PM`. Use
-`DOUBLE_PICH_KL_CONTROL_SAMPLE_TAG` for the tag sample or
-`DOUBLE_PICH_KL_CONTROL_SAMPLE_SIGNAL_FINAL_AFTER_TAG` for the additional KL
-selection. Both use the separately configured KS tag cuts; only the second
-applies the signal cuts. The supplied mass windows (±2.427 MeV for each
-kaon) are provisional, copied from an existing charged-mass cut, not
-validated for this control sample.
+menu. The active hypothesis must be `TAG_KS_PM`, with
+`DOUBLE_PICH_KL_CONTROL_SAMPLE_TAG` as its selection. The older
+`analysis_config_MC_ks_pm_tag_kl_3pi0.json` filename remains available as a
+configuration alias. This produces one tagged sample with independent KL
+signal reconstruction pipelines, rather than separate output samples.
 
-The flow collects neutral clusters with energy >= 20 MeV without requiring
-any minimum number. `chargedVtxList` contains one-based vertex indices with
-`QuaLv = ±1` and exactly two oppositely signed nonzero-curvature tracks; the
-input `QuaLv` branch is required. The tag requires at least one such vertex,
-reconstructs KS at the smallest 3D distance from the interaction point, and
-applies KS-only tag cuts. There is no absolute KS distance limit. After the
-tag, KL is reconstructed from the remaining listed vertices, selecting the
-mass closest to the neutral-kaon mass. The full selection requires at least
-two listed vertices, a KL candidate and the signal cuts. In tag mode KL is
-attempted when possible but cannot reject the event. `signalOnly` is an
-independent, explicitly enabled MC-truth filter.
+The flow collects neutral clusters with energy >= 20 MeV, without imposing a
+minimum on the inclusive sample. `chargedVtxList` contains one-based vertex
+indices with `QuaLv = ±1` and exactly two oppositely signed
+nonzero-curvature tracks; the input `QuaLv` branch is required. The tag needs
+at least one such vertex, reconstructs KS at the smallest 3D distance from
+the interaction point, and applies KS-only tag cuts. After a successful tag,
+the signal pipelines run independently:
 
-Boost, IP, Qmiss and the optional PM kinematic fit are evaluated separately
-for KS and KL. Fit failures do not themselves reject events; a cut on an
-unavailable result fails. Supported tag cuts are `InvMassKch`, `QmissKS`,
-and `Chi2PMKSKinFit`. Signal cuts additionally support `InvMassKch2`,
-`QmissKL`, and `Chi2PMKLKinFit`. The example enables `chargedKinFit` and
-`kaonProperTimes`; smearing is not supported. The PM fit uses legacy track,
-vertex and Bhabha uncertainties and needs physics validation. Qmiss follows
-the repository convention `sqrt(Emiss² + |Pmiss|²)`.
+* KL→π⁺π⁻ requires at least two listed charged vertices and reconstructs the
+  best-mass remaining vertex, excluding the KS vertex. It then evaluates
+  boost, IP, Qmiss and the optional PM fit.
+* KL→3π⁰ requires at least six unassociated clusters for its neutral
+  preselection, chooses six for 6γ reconstruction, and then runs enabled
+  pairings, triangles and fits.
+* KL→π⁺π⁻π⁰ reconstructs a charged candidate and a two-photon triangle
+  independently. Its preselection counts events with at least two charged
+  vertices and two unassociated clusters; it does not gate either calculation
+  or reject events. The charged vertex is chosen using the same best-ππ-mass
+  algorithm as KL→π⁺π⁻, which can bias this three-body channel when there are
+  multiple candidates. The independent KL momentum uses the Bhabha-to-KL
+  vertex direction and φ→KS KL two-body kinematics, not the track momenta.
+  The measured Bhabha four-vector uses `Broots` as its laboratory energy;
+  this differs from the private helper in `ConstraintsSignalChargedSeparate`,
+  which treats `Broots` as √s. The signed missing mass is calculated from
+  that KL four-momentum minus the two pion tracks, without a π⁰-mass cut.
+  The triangle uses the KL direction and velocity from `pφ - pKS(boost)`,
+  including the φ boost, and the KS-derived IP. It tries unassociated cluster
+  pairs and chooses the smallest energy-weighted vertex spread, not the π⁰
+  mass. This combinatorial choice and the charged-vertex choice need physics
+  validation; `triangleReconstruction` enables the triangle.
 
-The selected `h1` tree stores separate KS/KL candidates, fits and stage
-statuses. Times are in units of τS; rec/boost times use `ipKS`, fit times use
-`ipPMFitKS`, and `deltaTime*` is KL minus KS. Only same-variant rec/rec,
-boost/boost and fit/fit differences are provided. With MC classification,
-truth flags are annotations, and `Kchmc`/`Knemc` represent KS/KL for
-`mctruth == 7`. Optional `BeforePreselection`, `BeforeTagCuts` and
-`BeforeSignalCuts` snapshots and the unweighted `EventCounts` tree document
-the flow; see [ANALYSIS_STATUS_GLOSSARY.md](ANALYSIS_STATUS_GLOSSARY.md).
+Neither signal preselection, candidate reconstruction, nor signal cuts remove
+events from this inclusive `h1`; only the KS tag selection does. Signal cuts
+are therefore applied offline using the stored variables and stage statuses.
+`signalOnly` and momentum smearing are rejected by this inclusive producer;
+the supplied configuration keeps them disabled. The supplied charged-mass windows are
+provisional and have not been validated for this control sample.
+
+The `TAG_KS_PM` configuration enables charged/neutral fits, pairings,
+triangles and proper-time calculations. Fit failures and alternative
+reconstruction failures are recorded in statuses but do not reject the tag.
+The PM fit uses legacy track, vertex and Bhabha uncertainties and needs
+physics validation. Times are in units of τS; rec/boost times use `ipKS`,
+fit times use `ipPMFitKS`, and `deltaTime*` means KL minus KS.
+`chargedKinFit` also enables the independent KL PM fit and the joint PMDouble
+fit after a successful tag and KL charged candidate. PMDouble constrains both
+π⁺π⁻ masses to mK and conserves four-momentum; the charged-vertex input is the
+KL decay vertex, and its interaction point uses the KL boost direction. The
+measured KS decay vertex is retained only for its output position and time.
+It uses the same track and vertex uncertainty conventions as PM and requires
+`variables.KinFit.PMDouble` in `properties.json` (22 free parameters, six
+constraints; see the properties template). These assumptions and the fit
+output require physics validation. A nonconvergent PMDouble fit records an error
+status and empty results; it does not reject the tag.
+`pullsPMDoubleFit` uses -999 for the unconstrained vertex parameters; see
+the status glossary for the parameter order and result branches.
+MC truth flags are annotations; DATA output retains the same MC branches with
+zero/empty values while MC input branches are not read when classification
+is disabled.
+
+The shared flow is extended by implementing `KsTagSignalPipeline` and
+registering the new pipeline alongside the charged-PM and 3π⁰ pipelines.
+Optional snapshots and the unweighted `EventCounts` tree document the tag
+flow; branch/status details are in
+[ANALYSIS_STATUS_GLOSSARY.md](ANALYSIS_STATUS_GLOSSARY.md).
+
+### Initial analysis: full signal
+
+Set `ANALYSIS_CONFIG_FILE=analysis_config_SIGNAL_FULL.json`, enable initial
+analysis and select **5** (SIGNAL_FULL) in its menu. The active hypothesis is
+`SIGNAL`. Preselection requires at least four unassociated clusters with
+energy >= 20 MeV and a charged vertex with two opposite-curvature tracks.
+Neither side is assumed to be KS or KL.
+
+The configured flow runs charged ππ, πe and πμ hypotheses, 4γ trilateration,
+6γ reconstruction, triangles, pairings and the enabled kinematic fits.
+TriangleSix uses the six-cluster solution containing the four clusters from
+trilateration; a failed 6γ reconstruction does not itself reject an event.
+Each reconstruction has `*Status`/`*Error` branches: status 0 means not run,
+1 passed, 2 failed and 3 error. Check the relevant status before using its
+output. Fit success and physics performance still require validation on real
+samples.
+
+`h1` contains events passing preselection and the configured `SIGNAL_FULL`
+cuts in `cut-limits.json`. Optional `output.saveBeforePreselection` and
+`output.saveBeforeCuts` snapshots retain earlier stages. In the latter,
+`signalCut_<cutId>Passed` is the independent result of each cut; -1 means
+not evaluated. `output.requiredStatuses` lists stage names (e.g.
+`"signalFit"`, `"chargedPMFit"`) whose `<name>Status` must be 1 (PASSED).
+Each is checked right after its reconstruction phase; a failing event is
+dropped immediately (the remaining reconstruction, cuts and `BeforeCuts`
+snapshot are skipped), so it never enters `h1`. `EventCounts` records
+`requiredStatus/<name>` (passed so far), `requiredStatusFailed/<name>` (first
+failing stage), `notReachedCuts/<stage>` (every event that ended before the
+cuts, including failed preselection: `neutralPreselection`, `chargedInputs`,
+`chargedPreselection`), sequential cut counts and `selected` (events written to
+`h1`); cut statistics cover only events that reached the cuts. Branch names follow `initanalysis_full` (e.g.
+`Kchrec`, `trk1`, `Bpx`, `ParamSignalFit`). The producer
+currently accepts simple, uniquely named cuts with registered getters;
+complex, conditional and background-rejection group cuts are rejected at
+startup. The supplied mass cut is provisional.
+
+Times are in units of τS and `deltaTime*` is charged minus neutral.
+Regeneration-specific physical times are stored separately as
+`*MCPhysical`, accounting for the parent KL and regenerated KS segments;
+the ordinary `*MC` times use the direct IP-to-decay convention. DATA keeps
+MC output branches but does not read the MC input branches. The omega fit
+uses the closest charged vertex as its omega vertex and the Bhabha vertex
+as its IP input, rather than reproducing the legacy swapped vertex inputs.
+Momentum smearing and `signalOnly` are not supported in this producer.
 
 ### Initial analysis: 3pi0 tag
 

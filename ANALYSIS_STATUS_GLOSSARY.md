@@ -37,6 +37,37 @@ Każda para ma postać `<nazwa>Status`, `<nazwa>Error`.
 | `pairTrianglePi0`, `pairTriangleAllPi0`, `pairSignalFitPi0`, `pairThreePi0FitPi0` | Parowanie wyników obu wariantów triangle i obu fitów. |
 | `pairTriFitOmega`, `pairTriangleOmega`, `pairTriangleAllOmega`, `pairSignalFitOmega` | Parowanie do ω z fotonów i śladów. To nie jest fit ω. |
 
+### Osobny sygnał KL→π⁺π⁻π⁰ po tagu KS→π⁺π⁻
+
+W inkluzywnym `TAG_KS_PM` pary statusów `KLPMpi0Preselection`,
+`KLPMpi0Candidate`, `KLPMpi0KaonFlight`, `KLPMpi0Missing` i
+`KLPMpi0Triangle` dotyczą wyłącznie tego sygnału. Preselekcja zlicza dwa
+naładowane wierzchołki i dwa neutralne klastry, ale nie blokuje obliczeń:
+masa brakująca nie wymaga fotonów, a triangle nie wymaga kandydata KL ze
+śladów. Żaden z tych etapów nie odrzuca tagu. Przy dostępnych zależnościach
+brak dwóch klastrów daje triangle `FAILED`; brak zależności lub wyłączony
+moduł daje `NOT_RUN`.
+Liczniki to `signal/KLPMPi0/preselection` i `signal/KLPMPi0/candidate`.
+
+`KLPMpi0ChargedIndices` zawiera indeksy wierzchołka i dwóch śladów liczone od
+zera; `KLPMpi0ChargedPair`, `KLPMpi0Track1`, `KLPMpi0Track2` opisują
+rekonstrukcję ze śladów. `KLPMpi0KaonFlight` ma format
+`[px,py,pz,E,|p|,m,x,y,z,...]`, a `KLPMpi0Missing` to
+`pKL - pπ+ - pπ-` w kolejności `[px,py,pz,E]` (MeV). Kwadrat masy
+brakującej `KLPMpi0MissingMass2` zapisuje się bez obcinania wartości ujemnych
+(MeV²); `KLPMpi0MissingMass = sign(m²) sqrt(abs(m²))` (MeV). Puste wektory
+i skalar `-999` oznaczają brak udanego wyniku.
+
+`KLPMpi0PhotonIndices` to indeksy od zera do `neutralCluList`;
+`KLPMpi0PhotonClusterNumbers` to numery klastrów od 1. Czteropędy
+`KLPMpi0TrianglePhoton1/2` są w kolejności `[px,py,pz,E]`,
+`KLPMpi0TrianglePion` ma format `[px,py,pz,E,|p|,m,x,y,z,t]` (MeV, cm,
+ns). `KLPMpi0TriangleResiduals`, `KLPMpi0TriangleResidualSum` (ns) i
+`KLPMpi0TriangleVertexSpread` (cm) opisują wybraną parę. Wybór pary
+minimalizuje rozrzut wierzchołków bez cięcia na masę π⁰. Założenia pędu i
+możliwy bias wyboru wierzchołka naładowanego opisuje README; wymagają one
+walidacji fizycznej.
+
 Na przykład `threePi0FitStatus == 0` może oznaczać wyłączony fit albo brak
 KS; sprawdź konfigurację i `chargedKSStatus`. `threePi0FitStatus == 3`
 wymaga sprawdzenia `threePi0FitError` i logu. Wektor `threePi0FitErrors`
@@ -179,37 +210,114 @@ KL oraz KS: `tLAB/τS = L E/(p c τS)`, `tproper/τS = L m/(p c τS)`.
 To estymata zakładająca prostoliniowy lot, a nie odczyt rzeczywistych czasów
 wierzchołków z generatora. Należy ją zweryfikować fizycznie na MC.
 
-## Tag KS→π⁺π⁻ i sygnał KL→π⁺π⁻
+## Inkluzywny tag KS→π⁺π⁻ z rekonstrukcjami KL
 
-Potok `InitialAnalysis_ks_pm_tag_kl_pm` używa tych samych kodów statusu co
-powyżej, ale osobnych nazw etapów: `neutralClusters`, `chargedInputs`,
-`tagPreselection`, `tagCuts`, `signalPreselection`, `signalCuts`, a dla obu
-stron `KSCandidate`/`KLCandidate`, `KSBoost`/`KLBoost`, `KSIP`/`KLIP`,
-`KSQmiss`/`KLQmiss`, `KSPMFit`/`KLPMFit` i `KSPMFitPulls`/`KLPMFitPulls`.
-Każda nazwa ma gałęzie `Status` i `Error`. Fit o statusie `ERROR` nie daje
-wyniku; kontrola pulli jest osobna. `signalCutsStatus` pozostaje `NOT_RUN`
-w trybie samego tagu.
+Menu **4** uruchamia jeden potok KS-tag. Używa `TAG_KS_PM` i
+`DOUBLE_PICH_KL_CONTROL_SAMPLE_TAG`; sygnał nie ma osobnego trybu wyboru,
+który zmieniałby zawartość próbki. Po przejściu KS tagu zawsze uruchamiane
+są niezależne pipeline’y KL→π⁺π⁻ i KL→3π⁰. Niepowodzenie ich preselekcji,
+kandydata ani fitu nie odrzuca zdarzenia z `h1`. Można więc badać cięcia
+sygnałowe offline na gałęziach i statusach. `signalOnly` i smearing są
+odrzucane przez ten inkluzywny producent, aby nie zmniejszyć próbki tagowej.
 
-`h1` zawiera zdarzenia po tagu, a w trybie pełnej selekcji także po KL.
-`BeforePreselection`, jeśli włączone, zapisuje zdarzenia przed filtrem
-`signalOnly` i preselekcją tagu, z już obliczoną listą i statusem.
-`BeforeTagCuts` zapisuje zdarzenia z kandydatem KS przed jego cięciami.
-`BeforeSignalCuts` występuje tylko w trybie pełnej selekcji, po tagu i
-przed odrzuceniem przez preselekcję lub cięcia KL. W snapshotach status
-przyszłych cięć to `NOT_RUN`: nie są one zapisem decyzji każdego cięcia dla
-każdego zdarzenia.
+Wspólne statusy tagu to `neutralClusters`, `chargedInputs`,
+`tagPreselection`, `tagCuts` oraz etapy KS: `KSCandidate`, `KSBoost`,
+`KSIP`, `KSQmiss`, `KSPMFit` i `KSPMFitPulls`. Każdy etap ma gałęzie
+`Status` i `Error`. Preselekcja tagu wymaga co najmniej jednego wierzchołka
+`chargedVtxList`; rekonstrukcja KS wybiera wierzchołek najbliższy IP.
+`BeforePreselection` i `BeforeTagCuts` są opcjonalnymi snapshotami. Nie ma
+`BeforeSignalCuts`, bo sygnałowe cięcia nie są wykonywane w tym producencie.
 
-`EventCounts` zawiera nieważone liczniki według pliku wejściowego i
-kategorii Data, MC oraz, po klasyfikacji, `mctruth` i flag MC. Etapy obejmują
-`input`, `afterSignalOnly`, `tagPreselection`, `tagCandidate`, kolejne
-`tagCut/<cutId>`, `tagCuts`, `signalPreselection`, `signalCandidate`,
-`signalCut/<cutId>` i `selected`. Liczniki pojedynczych cięć oznaczają
-przejście całego prefiksu cięć, nie niezależną wydajność cięcia. Brak
-wiersza oznacza brak naliczeń w danym fragmencie.
+Pipeline KL→π⁺π⁻ zapisuje `KLPMPreselection`, `KLPMCandidate`,
+`KLPMBoost`, `KLPMIP`, `KLPMQmiss`, `KLPMFit`, `KLPMFitPulls` oraz
+statusy czasów `KLPMRecTime`, `KLPMBoostTime`, `KLPMFitTime`. Zachowano też
+aliasy części gałęzi bez sufiksu `PM`, np. `KLCandidate`, `KLPMFit`,
+`KchrecKL`, `KchrecKLPM`, `vtakenKL` i `vtakenKLPM`. Preselekcja wymaga co
+najmniej dwóch wierzchołków naładowanych; kandydat KL wybierany jest z
+pozostałych po wyłączeniu wierzchołka KS. `KchrecKLPM` to pęd kandydata
+naładowanego KL, a statusy jego etapów nie są wymaganiami tagu.
 
-`chargedVtxList` jest jednoindeksowa i ogranicza wybór zarówno KS, jak i KL;
-`vtakenKS` i `vtakenKL` zachowują konwencję indeksów rekonstrukcji.
-Statusy czasów `KSRecTime`, `KSBoostTime`, `KSFitTime` i odpowiedniki KL
-warunkują użycie ich gałęzi `LAB` i `CM`. Niedostępne czasy i różnice mają
-wartość `-999`. Różnice odpowiadają KL minus KS, przy wspólnym `ipKS` dla
-wariantów rec/boost oraz `ipPMFitKS` dla fit/fit. Są wyrażone w τS, nie w ns.
+Przy `chargedKinFit` po znalezieniu KL wykonywany jest również łączony fit
+PMDouble, niezależnie od wyniku osobnych fitów PM. `PMDoubleFitStatus/Error`
+opisuje jego wynik; przy błędzie wektory są puste, a `Chi2PMDoubleKinFit`
+wynosi -999. Wyniki to `ParamPMDouble`, `ErrorsPMDouble`,
+`ParamPMDoubleFit`, `ErrorsPMDoubleFit`, `trk{1,2}PMDoubleFit{KS,KL}`,
+`KchrecPMDoubleFit{KS,KL}`, `KchboostPMDoubleFit{KS,KL}`, `ipPMDoubleFit`
+i `phiMomPMDoubleFit`. Wektory parametrów mają kolejno: wierzchołek KL
+(0–2), pędy śladów KS (3–8), KL (9–14), czteropęd φ (15–18)
+i wierzchołek Bhabha (19–21). Wierzchołek KS nie jest parametrem fitu;
+jego zmierzona pozycja służy wyłącznie do wyjściowego położenia i czasu KS.
+Sześć ograniczeń narzuca obie masy kaonów oraz zachowanie czteropędu;
+pozycje wierzchołków KL i Bhabha nie są nimi ograniczone.
+`pullsPMDoubleFit` przy `savePulls` ma dla tych nieograniczonych pozycji
+wartość -999. `PMDoubleFitPullsStatus/Error` dotyczy pozostałych pulli;
+inne niezdefiniowane pulle również mają wartość -999 i status `ERROR`.
+`KSPMDoubleFitTime`, `KLPMDoubleFitTime` i `deltaTimePMDoubleFit` używają
+wspólnego IP oraz pędów boost z fitu, w jednostkach τS. Fit oraz założenia
+o niepewnościach i IP wymagają walidacji fizycznej.
+
+Pipeline KL→3π⁰ zapisuje `KL3Pi0Preselection` i etapy neutralne:
+`neutralPreselection`, `neutralSixGamma`, `neutralFourGammaFit`,
+`neutralSixGammaWithFourTaken`, `triangleSelected`, `triangleAll`,
+`triangleSix`, `trianglePMFit`, `signalFit`, `threePi0Fit`, `omegaFit`,
+`neutralFit`, ich statusy pulli, dopasowania truth oraz parowania
+`pair...`. Preselekcja neutralna wymaga co najmniej sześciu nieprzypisanych
+klastrów. `g6takenSix` zawiera jednobazowe numery klastrów;
+`triangleSixIndices` i `g6takenSixFourTaken` indeksują `neutralCluList`
+od zera. Triangle 6γ używa dokładnie szóstki z niezależnej rekonstrukcji
+6γ. Nieudane fity mają status błędu i nie powinny być interpretowane jako
+wyniki; wartości liczbowe są nieważne przy statusie innym niż `PASSED`.
+Pominięte, nieaktywne etapy mogą mieć `NOT_RUN`.
+
+`EventCounts` zawiera nieważone liczniki według pliku i kategorii. Etapy
+obejmują `input`, `afterSignalOnly`, `tagPreselection`, `tagCandidate`,
+kolejne `tagCut/<cutId>`, `tagCuts`, a osobno dla każdego pipeline’u
+`signal/<name>/preselection` i `signal/<name>/candidate`, oraz `selected`.
+Nie ma liczników `signalCut/*`, bo sygnałowe cięcia nie są stosowane.
+Licznik cięcia tagu oznacza przejście całego prefiksu cięć, nie niezależną
+wydajność pojedynczego cięcia. `h1` zawiera wszystkie zdarzenia po cięciach
+tagu; `selected` jest w tym flow równoważne przejściu tagu.
+
+`KSRecTime`, `KSBoostTime`, `KSFitTime` i analogiczne gałęzie KL warunkują
+użycie czasów `LAB`/`CM`; nieudane lub niedostępne czasy mają wartość
+`-999`. `deltaTimeRec`, `deltaTimeBoost`, `deltaTimeFit` (oraz jawne aliasy
+`deltaTimePMRec`, `deltaTimePMBoost`, `deltaTimePMFit`) opisują KL→π⁺π⁻.
+`deltaTime3Pi0Rec`, `deltaTimeBoostLor` i `deltaTimeCombinedFit` opisują
+odpowiednie warianty KL→3π⁰. Gałęzie mają sufiksy `CM`/`LAB`, oznaczają KL
+minus KS i są wyrażone w τS. Warianty PM używają `ipKS` dla rec/boost oraz
+`ipPMFitKS` dla fit/fit. Neutralne alternatywy mają osobne czasy
+`KL3Pi0...`. `Kchmc`/`Knemc`, flagi truth i `photonMC*` są
+adnotacjami MC; dla DATA zachowane są wyjściowe gałęzie z pustymi lub
+zerowymi wartościami, bez odczytu wejściowych gałęzi MC.
+
+Aby dodać kolejny kanał KL, zaimplementuj `KsTagSignalPipeline` w osobnym
+module i zarejestruj go w koordynatorze. Pipeline dostaje kopię wejść
+naładowanych, więc modyfikacje jednego kanału nie powinny wpływać na
+pozostałe.
+
+## SIGNAL_FULL: nazwy etapów dla `output.requiredStatuses`
+
+Wpis `X` na liście `output.requiredStatuses` oznacza warunek `XStatus == 1`
+(`PASSED`). Warunek jest sprawdzany zaraz po fazie rekonstrukcji, w której
+etap powstaje; zdarzenie, które go nie spełnia, jest od razu odrzucane (bez
+dalszej rekonstrukcji i cięć) i nie trafia do `h1`. W `EventCounts` zostaje
+`requiredStatus/X` (przeszło) oraz `requiredStatusFailed/X` (pierwszy
+niespełniony etap). `signalPreselection` jest zawsze `PASSED` w tym miejscu.
+
+| Grupa | Nazwy etapów |
+|---|---|
+| Preselekcja | `neutralPreselection`, `chargedInputs`, `chargedPreselection`, `signalPreselection`, `signalCuts` |
+| Tor naładowany | `chargedCandidate`, `chargedClosest`, `chargedElectron`, `chargedMuon`, `chargedBoost`, `chargedElectronBoost`, `chargedMuonBoost`, `chargedIP`, `chargedQmiss`, `chargedPMFit` |
+| Rekonstrukcja neutralna | `neutralSixGamma`, `neutralFourGammaFit`, `neutralFourGammaFitPulls`, `neutralSixGammaWithFourTaken` |
+| Zgodność z MC truth | `neutralSixGammaTruthMatch`, `neutralFourGammaTruthMatch`, `neutralSixFourTakenTruthMatch` |
+| Triangle | `triangleSelected`, `triangleAll`, `triangleSix`, `trianglePMFit` |
+| Fity | `signalFit`, `threePi0Fit`, `omegaFit`, `neutralFit` oraz `<fit>Pulls` dla każdego z nich (osobny status pulli) |
+| Parowanie | `pairSixPi0`, `pairSixFourTakenPi0`, `pairTriFitPi0`, `pairTriFitOmega`, `pairTrianglePi0`, `pairTriangleOmega`, `pairTriangleAllPi0`, `pairTriangleAllOmega`, `pairTriangleSixPi0`, `pairPMFitPi0`, `pairPMFitOmega`, `pairNeutralFitPi0`, `pairNeutralFitOmega`, `pairOmegaFitPi0`, `pairOmegaFitOmega`, `pairSignalFitPi0`, `pairSignalFitOmega`, `pairThreePi0FitPi0` |
+| Czasy życia | `kaonTimes<wariant>`, wariant: `RecRec`, `BoostRec`, `RecLor`, `BoostLor`, `RecTriFit`, `BoostTriFit`, `SignalFit`, `MC` |
+| Tylko MC | `classification`, `generated`, `generatedPhotons` |
+| Czasy KL3π⁰ | `KL3Pi0Preselection`, `KL3Pi0RecTime`, `KL3Pi0LorTime`, `KL3Pi0TriangleTime`, `KSCombinedFitTime`, `KLCombinedFitTime` |
+
+Etapy wyłączone w konfiguracji (np. `threePi0Fit`, `omegaFit`, `neutralFit`
+przy wyłączonych modułach) mają status 0, więc wpisanie ich jako wymaganych
+odrzuci wszystkie zdarzenia. Etapy tylko-MC nie nadają się do wymagania dla
+danych.

@@ -2,6 +2,24 @@
   "analysisCode": 7,
   "analysisDescription": "This analysis applies cuts to select events that match the signal hypothesis.",
   "listOfCuts": {
+    "SIGNAL_FULL": [
+      {
+        "order": 0,
+        "cutDescription": "Four-photon neutral-kaon mass around mK0",
+        "cutId": "InvMassKne",
+        "cutType": "T",
+        "cutValue": 117.678,
+        "cutCondition": "<="
+      },
+      {
+        "order": 1,
+        "cutDescription": "Charged-pion kaon mass around mK0",
+        "cutId": "InvMassKch",
+        "cutType": "T",
+        "cutValue": 2.673,
+        "cutCondition": "<="
+      }
+    ],
     "FOUR_PI": [
       {
         "order": 1,

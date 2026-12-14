@@ -53,6 +53,8 @@ SelectionCode JsonToSelectionCode(const std::string& str) {
     if (str == "DOUBLE_PICH_KS_CONTROL_SAMPLE_SIGNAL_FINAL_AFTER_TAG") return SelectionCode::DOUBLE_PICH_KS_CONTROL_SAMPLE_SIGNAL_FINAL_AFTER_TAG;
     if (str == "DOUBLE_PICH_KL_CONTROL_SAMPLE_TAG") return SelectionCode::DOUBLE_PICH_KL_CONTROL_SAMPLE_TAG;
     if (str == "DOUBLE_PICH_KL_CONTROL_SAMPLE_SIGNAL_FINAL_AFTER_TAG") return SelectionCode::DOUBLE_PICH_KL_CONTROL_SAMPLE_SIGNAL_FINAL_AFTER_TAG;
+    if (str == "KS_PM_TAG_KL_3PI0_SIGNAL_FINAL_AFTER_TAG") return SelectionCode::KS_PM_TAG_KL_3PI0_SIGNAL_FINAL_AFTER_TAG;
+    if (str == "SIGNAL_FULL") return SelectionCode::SIGNAL_FULL;
     if (str == "CUSTOM_SELECTION") return SelectionCode::CUSTOM_SELECTION;
     
     std::cerr << "Unknown selection code." << std::endl;
@@ -72,6 +74,8 @@ std::string SelectionCodeToString(SelectionCode code) {
         case SelectionCode::DOUBLE_PICH_KS_CONTROL_SAMPLE_SIGNAL_FINAL_AFTER_TAG: return "DOUBLE_PICH_KS_CONTROL_SAMPLE_SIGNAL_FINAL_AFTER_TAG";
         case SelectionCode::DOUBLE_PICH_KL_CONTROL_SAMPLE_TAG: return "DOUBLE_PICH_KL_CONTROL_SAMPLE_TAG";
         case SelectionCode::DOUBLE_PICH_KL_CONTROL_SAMPLE_SIGNAL_FINAL_AFTER_TAG: return "DOUBLE_PICH_KL_CONTROL_SAMPLE_SIGNAL_FINAL_AFTER_TAG";
+        case SelectionCode::KS_PM_TAG_KL_3PI0_SIGNAL_FINAL_AFTER_TAG: return "KS_PM_TAG_KL_3PI0_SIGNAL_FINAL_AFTER_TAG";
+        case SelectionCode::SIGNAL_FULL: return "SIGNAL_FULL";
         case SelectionCode::CUSTOM_SELECTION: return "CUSTOM_SELECTION";
         case SelectionCode::INVALID: return "INVALID";
         default: return "UNKNOWN";
@@ -172,6 +176,7 @@ bool AnalysisConfig::LoadFromFile(const std::string& filename) {
             output.saveMCTruthAlways = out.value("saveMCTruthAlways", true);
             output.saveBeforePreselection = out.value("saveBeforePreselection", true);
             output.saveBeforeCuts = out.value("saveBeforeCuts", true);
+            output.requiredStatuses = out.value("requiredStatuses", std::vector<std::string>{});
             output.verboseLevel = out.value("verboseLevel", 1);
         }
         

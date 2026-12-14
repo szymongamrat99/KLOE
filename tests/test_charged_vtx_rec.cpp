@@ -486,7 +486,7 @@ BOOST_AUTO_TEST_CASE(numerical_triangle_nominal_and_zero_distance)
                      std::pow(clusters[i][1], 2) + std::pow(clusters[i][2], 2))) / PhysicsConstants::cVel;
     clusters[i][4] = 50.;
   }
-  for (int count : {4, 6})
+  for (int count : {2, 4, 6})
   {
     BOOST_REQUIRE_EQUAL(neu_triangle(&sum, &spread, clusters, ip, beam, kaon, vertex, residuals, testLogger(), count), 0);
     BOOST_CHECK_CLOSE(vertex[0], 20., 1e-6);

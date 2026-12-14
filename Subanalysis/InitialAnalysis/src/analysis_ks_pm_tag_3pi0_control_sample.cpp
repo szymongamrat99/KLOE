@@ -55,7 +55,9 @@ int InitialAnalysis_ks_pm_tag_3pi0(TChain &chain, Controls::FileType &fileTypeOp
 
   // --------------- DataAccessWrapper initialization ----------------
   const bool isMC = fileTypeOpt != Controls::FileType::DATA;
-  KLOE::DataAccessWrapper dataAccess(chain, logger, false, true, isMC);
+  const bool MonteCarloInitAnalysis = isMC &&
+      analysisConfig.GetActiveHypothesisConfig().modules.classifyMCVariables;
+  KLOE::DataAccessWrapper dataAccess(chain, logger, false, true, MonteCarloInitAnalysis);
 
   // Inicjalizacja wrapper'a
   if (!dataAccess.Initialize())
@@ -71,8 +73,6 @@ int InitialAnalysis_ks_pm_tag_3pi0(TChain &chain, Controls::FileType &fileTypeOp
   KLOE::BaseKinematics baseKin;
 
   // Set flag if MC variables should be classified - false for Data
-  Bool_t MonteCarloInitAnalysis = isMC && analysisConfig.GetActiveHypothesisConfig().modules.classifyMCVariables;
-
   Int_t mctruthSignal = analysisConfig.GetActiveHypothesisConfig().signal;
   Bool_t SignalOnly = analysisConfig.GetActiveHypothesisConfig().modules.signalOnly;
   Bool_t smearing = analysisConfig.GetActiveHypothesisConfig().modules.momentumSmearing;
@@ -475,7 +475,7 @@ int InitialAnalysis_ks_pm_tag_3pi0(TChain &chain, Controls::FileType &fileTypeOp
     baseKin.nclu = dataAccess.GetNClu();
     baseKin.ntcl = dataAccess.GetNTCl();
 
-    if (isMC)
+    if (MonteCarloInitAnalysis)
     {
       baseKin.ntmc = dataAccess.GetNTMC();
       baseKin.nvtxmc = dataAccess.GetNVtxMC();
@@ -511,7 +511,7 @@ int InitialAnalysis_ks_pm_tag_3pi0(TChain &chain, Controls::FileType &fileTypeOp
     copyArray(dataAccess.GetTCl(), baseKin.cluster[3]);
     copyArray(dataAccess.GetEneCl(), baseKin.cluster[4]);
 
-    if (isMC)
+    if (MonteCarloInitAnalysis)
     {
       // Set the MC flag to indicate this is a Monte Carlo event
       baseKin.mcflag = 1;

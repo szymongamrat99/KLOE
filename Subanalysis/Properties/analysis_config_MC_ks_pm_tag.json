@@ -1,7 +1,7 @@
 {
   "metadata": {
     "version": "1.0",
-    "description": "KS -> pi+pi- tag and optional KL -> pi+pi- selection"
+    "description": "Inclusive KS -> pi+pi- tag with both KL -> pi+pi- and KL -> 3pi0 reconstructions"
   },
   "runMode": "FULL",
   "hypothesis": {
@@ -11,20 +11,20 @@
   "hypothesisConfigs": {
     "TAG_KS_PM": {
       "enabled": true,
-      "description": "phi -> KS KL, KS -> pi+pi- tag",
+      "description": "phi -> KS KL, inclusive KS -> pi+pi- tagged sample",
       "signal": 7,
       "modules": {
         "classifyMCVariables": true,
         "signalOnly": false,
         "momentumSmearing": false,
-        "trilaterationKinFit": false,
-        "signalKinFit": false,
-        "omegaKinFit": false,
+        "trilaterationKinFit": true,
+        "signalKinFit": true,
+        "omegaKinFit": true,
         "chargedKinFit": true,
-        "neutralKinFit": false,
-        "threePi0KinFit": false,
-        "triangleReconstruction": false,
-        "photonPairing": false,
+        "neutralKinFit": true,
+        "threePi0KinFit": true,
+        "triangleReconstruction": true,
+        "photonPairing": true,
         "kaonProperTimes": true
       },
       "cuts": {

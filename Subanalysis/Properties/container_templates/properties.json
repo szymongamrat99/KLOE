@@ -703,6 +703,14 @@
                 "numOfConstraints": 2,
                 "range": null
             },
+            "PMDouble": {
+                "chiSqrStep": 0.01,
+                "fixedVars": 0,
+                "freeVars": 22,
+                "loopCount": 20,
+                "numOfConstraints": 6,
+                "range": null
+            },
             "Signal": {
                 "chiSqrStep": 0.01,
                 "fixedVars": 0,

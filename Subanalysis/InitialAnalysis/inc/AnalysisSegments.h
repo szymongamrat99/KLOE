@@ -9,6 +9,7 @@
 #include <threePi0KinFit.h>
 #include <trilaterationKinFit.h>
 #include <pmKinFit.h>
+#include <pmDoubleKinFit.h>
 
 #include <const.h>
 #include <cstddef>
@@ -33,6 +34,7 @@ struct NeutralStageResults
   StageResult sixGamma;
   StageResult fourGammaFit;
   StageResult sixGammaWithFourTaken;
+  StageResult truthSixGamma, truthFourGamma, truthSixGammaWithFourTaken;
 };
 
 struct ChargedInputs
@@ -59,6 +61,14 @@ struct ChargedFitResult
   StageResult pullsStage;
   std::vector<Double_t> parameters, errors, fittedParameters, fittedErrors;
   std::vector<Double_t> tracks[2], kaon, boost, ip, phi, pulls;
+  Double_t chi2 = 0.;
+};
+
+struct ChargedDoubleFitResult
+{
+  StageResult stage, pullsStage;
+  std::vector<Double_t> parameters, errors, fittedParameters, fittedErrors;
+  std::vector<Double_t> tracksKS[2], tracksKL[2], kaonKS, boostKS, kaonKL, boostKL, ip, phi, pulls;
   Double_t chi2 = 0.;
 };
 
@@ -93,6 +103,14 @@ struct TriangleSixResult
   std::vector<Double_t> residuals;
   Double_t residualSum = 0.;
   Double_t vertexSpread = 0.;
+};
+
+struct TriangleTwoResult
+{
+  StageResult stage;
+  std::vector<Int_t> indices;
+  std::vector<Double_t> pion, photons[2], residuals;
+  Double_t residualSum = 0., vertexSpread = 0.;
 };
 
 struct CombinedFitUncertainties
@@ -132,11 +150,13 @@ public:
   AnalysisSegments(const KLOE::DataAccessWrapper &dataAccess,
                    KLOE::BaseKinematics &baseKin,
                    KLOE::pm00 &obj,
-                   ErrorHandling::ErrorLogs &logger);
+                   ErrorHandling::ErrorLogs &logger,
+                   Bool_t mcTruthMatchingEnabled = true);
 
   void MCTruthClassification();
   ErrorHandling::ErrorCodes GeneratedVariablesFetch(KLOE::KaonProperTimes &kaonTimesMC, Int_t nPhotons,
-                                                   RegenerationTruth &regeneration);
+                                                   RegenerationTruth &regeneration,
+                                                   std::vector<std::vector<Double_t>> *generatedPhotons = nullptr);
 
   StageResult NeutralPartPreselectionChecks(Int_t nPhotons, Double_t minEnergy);
   StageResult CollectNeutralClusters(Double_t minEnergy);
@@ -148,6 +168,7 @@ public:
                                                const StageResult &fourGamma,
                                                KLOE::kaonNeutral &kaon,
                                                std::vector<KLOE::neutralParticle> &photons);
+  StageResult LastNeutralTruthMatch() const { return _lastNeutralTruthMatch; }
 
   // Inputs and prerequisite results must belong to the same event.
   StageResult PrepareChargedInputs(ChargedInputs &inputs);
@@ -163,7 +184,10 @@ public:
   // Qmiss is sqrt(Emiss^2 + |Pmiss|^2), as in initanalysis_full.
   StageResult ChargedQmiss(const ChargedCandidate &candidate, const StageResult &boost,
                            const std::vector<Double_t> &boosted, Double_t &qmiss);
+  StageResult ChargedMomentumFromVertex(const ChargedCandidate &candidate, std::vector<Double_t> &kaon);
   ChargedFitResult FitChargedPM(KLOE::PMKinFit &fit, const ChargedCandidate &candidate);
+  ChargedDoubleFitResult FitChargedPMDouble(KLOE::PMDoubleKinFit &fit,
+                                             const ChargedCandidate &ks, const ChargedCandidate &kl);
 
   TriangleResult ReconstructTriangle(const StageResult &fourGamma,
                                     const StageResult &boost, const std::vector<Double_t> &boosted,
@@ -174,6 +198,13 @@ public:
   TriangleSixResult ReconstructTriangleSix(const StageResult &sixGamma,
                                           const StageResult &boost, const std::vector<Double_t> &boosted,
                                           const StageResult &ipStage, const std::vector<Double_t> &ip);
+  TriangleSixResult ReconstructTriangleSix(const StageResult &sixGamma,
+                                          const std::vector<Int_t> &clusterNumbers,
+                                          const StageResult &boost, const std::vector<Double_t> &boosted,
+                                          const StageResult &ipStage, const std::vector<Double_t> &ip);
+  TriangleTwoResult ReconstructTriangleTwo(const StageResult &clusters,
+                                           const StageResult &boost, const std::vector<Double_t> &boosted,
+                                           const StageResult &ipStage, const std::vector<Double_t> &ip);
   SignalFitResult FitSignal(KLOE::SignalKinFit &fit, const ChargedCandidate &charged,
                             const TriangleResult &neutral, const CombinedFitUncertainties &uncertainties);
   ThreePi0FitResult FitThreePi0(KLOE::ThreePi0KinFit &fit, const ChargedCandidate &charged,
@@ -187,6 +218,7 @@ public:
                                          const std::vector<std::vector<Double_t>> &chargedTracks);
 
 private:
+  StageResult MatchNeutralClusters(const std::vector<Int_t> &positions, std::vector<Int_t> &matched);
   StageResult ValidateChargedInputs(const ChargedInputs &inputs);
   ChargedCandidate ReconstructKSL(ChargedInputs &inputs, Int_t kaonFlag, Int_t excludedVertex);
   StageResult ValidateTriangleInputs(const StageResult &neutral, const StageResult &boost,
@@ -209,5 +241,7 @@ private:
   KLOE::BaseKinematics &_baseKin;
   KLOE::pm00 &_obj;
   ErrorHandling::ErrorLogs &_logger;
+  Bool_t _mcTruthMatchingEnabled;
   GeneratedVariables _genVarClassifier;
+  StageResult _lastNeutralTruthMatch;
 };

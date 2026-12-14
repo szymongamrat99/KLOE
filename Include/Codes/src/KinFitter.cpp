@@ -19,12 +19,16 @@ KinFitter::KinFitter(std::string mode, Int_t N_free, Int_t N_const, Int_t M, Int
     _objSignal = std::make_unique<ConstraintsSignal>(logger);
   else if (_mode == "ThreePi0Global")
     _obj3PI0 = std::make_unique<Constraints3PI0>(logger);
+  else if (_mode == "SignalChargedSeparate")
+    _objSignalChargedSeparate = std::make_unique<ConstraintsSignalChargedSeparate>(logger);
   else if (_mode == "Trilateration")
     _objTrilateration = std::make_unique<ConstraintsTrilateration>(logger);
   else if (_mode == "Test")
     _baseObj = std::make_unique<ConstraintsTest>(logger);
   else if (_mode == "PM")
     _objPM = std::make_unique<ConstraintsPM>(logger);
+  else if (_mode == "PMDouble")
+    _objPMDouble = std::make_unique<ConstraintsPMDouble>(logger);
   else if (_mode == "Neutral")
     _objNeutral = std::make_unique<ConstraintsNeutral>(logger);
 
@@ -48,6 +52,8 @@ KinFitter::KinFitter(std::string mode, Int_t N_free, Int_t N_const, Int_t M, Int
     _objOmega = std::make_unique<ConstraintsOmega>(logger);
   else if (_mode == "SignalGlobal")
     _objSignal = std::make_unique<ConstraintsSignal>(logger);
+  else if (_mode == "SignalChargedSeparate")
+    _objSignalChargedSeparate = std::make_unique<ConstraintsSignalChargedSeparate>(logger);
   else if (_mode == "ThreePi0Global")
     _obj3PI0 = std::make_unique<Constraints3PI0>(logger);
   else if (_mode == "Trilateration")
@@ -56,6 +62,8 @@ KinFitter::KinFitter(std::string mode, Int_t N_free, Int_t N_const, Int_t M, Int
     _baseObj = std::make_unique<ConstraintsTest>(logger);
   else if (_mode == "PM")
     _objPM = std::make_unique<ConstraintsPM>(logger);
+  else if (_mode == "PMDouble")
+    _objPMDouble = std::make_unique<ConstraintsPMDouble>(logger);
   else if (_mode == "Neutral")
     _objNeutral = std::make_unique<ConstraintsNeutral>(logger);
 
@@ -176,7 +184,7 @@ Double_t KinFitter::FitFunction(Double_t bunchCorr)
     {
       // Enforce positive energies - only valid for modes with a leading
       // 4x5 (x,y,z,t,E) cluster block; PM has no clusters and only 16 params.
-      if (_mode == "SignalGlobal" || _mode == "Omega" || _mode == "Trilateration" || _mode == "Neutral")
+      if (_mode == "SignalGlobal" || _mode == "Omega" || _mode == "Trilateration" || _mode == "Neutral" || _mode == "SignalChargedSeparate")
       {
         if (_X(4) < 0)
           _X(4) = MIN_CLU_ENE;
@@ -324,7 +332,14 @@ Double_t KinFitter::FitFunction(Double_t bunchCorr)
 
   if (_mode == "SignalGlobal")
   {
-    _objSignal->IntermediateReconstruction(_X.GetMatrixArray());
+    try {
+      _objSignal->IntermediateReconstruction(_X.GetMatrixArray());
+    }
+    catch (ErrorHandling::ErrorCodes err)
+    {
+      _lastFitConverged = false;
+      _lastFitError = err;
+    }
   }
   else if (_mode == "ThreePi0Global")
   {
@@ -338,21 +353,71 @@ Double_t KinFitter::FitFunction(Double_t bunchCorr)
       _lastFitError = err;
     }
   }
+  else if (_mode == "SignalChargedSeparate")
+  {
+    try {
+      _objSignalChargedSeparate->IntermediateReconstruction(_X.GetMatrixArray());
+    }
+    catch (ErrorHandling::ErrorCodes err)
+    {
+      _lastFitConverged = false;
+      _lastFitError = err;
+    }
+  }
   else if (_mode == "Trilateration")
   {
-    _objTrilateration->IntermediateReconstruction(_X.GetMatrixArray());
+    try {
+      _objTrilateration->IntermediateReconstruction(_X.GetMatrixArray());
+    }
+    catch (ErrorHandling::ErrorCodes err)
+    {
+      _lastFitConverged = false;
+      _lastFitError = err;
+    }
   }
   else if (_mode == "Omega")
   {
-    _objOmega->IntermediateReconstruction(_X.GetMatrixArray());
+    try {
+      _objOmega->IntermediateReconstruction(_X.GetMatrixArray());
+    }
+    catch (ErrorHandling::ErrorCodes err)
+    {
+      _lastFitConverged = false;
+      _lastFitError = err;
+    }
   }
   else if (_mode == "PM")
   {
-    _objPM->IntermediateReconstruction(_X.GetMatrixArray());
+    try {
+      _objPM->IntermediateReconstruction(_X.GetMatrixArray());
+    }
+    catch (ErrorHandling::ErrorCodes err)
+    {
+      _lastFitConverged = false;
+      _lastFitError = err;
+    }
+  }
+  else if (_mode == "PMDouble")
+  {
+    try {
+      _objPMDouble->IntermediateReconstruction(_X.GetMatrixArray());
+    }
+    catch (ErrorHandling::ErrorCodes err)
+    {
+      _lastFitConverged = false;
+      _lastFitError = err;
+    }
   }
   else if (_mode == "Neutral")
   {
-    _objNeutral->IntermediateReconstruction(_X.GetMatrixArray());
+    try {
+      _objNeutral->IntermediateReconstruction(_X.GetMatrixArray());
+    }
+    catch (ErrorHandling::ErrorCodes err)
+    {
+      _lastFitConverged = false;
+      _lastFitError = err;
+    }
   }
   else
   {
@@ -416,8 +481,12 @@ Int_t KinFitter::ConstraintSet(std::vector<std::string> ConstSet)
       _constraints.push_back(TF1(ConstSet[i].c_str(), _objOmega.get(), constraintMapOmega[ConstSet[i]], 0, 1, _N_free + _N_const));
     else if (_mode == "PM")
       _constraints.push_back(TF1(ConstSet[i].c_str(), _objPM.get(), constraintMapPM[ConstSet[i]], 0, 1, _N_free + _N_const));
+    else if (_mode == "PMDouble")
+      _constraints.push_back(TF1(ConstSet[i].c_str(), _objPMDouble.get(), constraintMapPMDouble[ConstSet[i]], 0, 1, _N_free + _N_const));
     else if (_mode == "Neutral")
       _constraints.push_back(TF1(ConstSet[i].c_str(), _objNeutral.get(), constraintMapNeutral[ConstSet[i]], 0, 1, _N_free + _N_const));
+    else if (_mode == "SignalChargedSeparate")
+      _constraints.push_back(TF1(ConstSet[i].c_str(), _objSignalChargedSeparate.get(), constraintMapSignalChargedSeparate[ConstSet[i]], 0, 1, _N_free + _N_const));
     else
       _constraints.push_back(TF1(ConstSet[i].c_str(), _baseObj.get(), constraintMap[ConstSet[i]], 0, 1, _N_free + _N_const));
   }
@@ -452,6 +521,25 @@ void KinFitter::GetResults(TVectorD &X, TMatrixD &V, TVectorD &X_init, TMatrixD 
   {
     trkFit[i] = _objSignal->fpionCh[i].fourMom;
   }
+
+  KchrecFit = _objSignal->fKchrec.total;
+  KchboostFit = _objSignal->fKchboost.total;
+
+  ipFit = _objSignal->fip;
+
+  for (Int_t i = 0; i < 4; i++)
+    photonFit[i] = _objSignal->fphoton[i].total;
+
+  KnerecFit = _objSignal->fKnerec.total;
+  KnereclorFit = _objSignal->fKnereclor.total;
+}
+
+void KinFitter::GetResultsSignalChargedSeparate(TVectorD &X, TMatrixD &V, TVectorD &X_init, TMatrixD &V_init,  std::vector<Double_t> &KchrecFit, std::vector<Double_t> &KchboostFit, std::vector<Double_t> &ipFit, std::vector<Double_t> photonFit[4], std::vector<Double_t> &KnerecFit, std::vector<Double_t> &KnereclorFit)
+{
+  X = _X;
+  V = _V;
+  X_init = _X_init;
+  V_init = _V_init;
 
   KchrecFit = _objSignal->fKchrec.total;
   KchboostFit = _objSignal->fKchboost.total;
@@ -544,6 +632,38 @@ void KinFitter::GetResults(TVectorD &X, TMatrixD &V, TVectorD &X_init, TMatrixD 
   ipFit = _objPM->fip;
 
   PhiMomFit = _objPM->fphi.total;
+}
+
+void KinFitter::GetResults(TVectorD &X, TMatrixD &V, TVectorD &X_init, TMatrixD &V_init, std::vector<Double_t> trkKSFit[2], std::vector<Double_t> &KchrecKSFit, std::vector<Double_t> &KchboostKSFit, std::vector<Double_t> trkKLFit[2], std::vector<Double_t> &KchrecKLFit, std::vector<Double_t> &KchboostKLFit,std::vector<Double_t> &ipFit, std::vector<Double_t> &PhiMomFit)
+{
+  X = _X;
+  V = _V;
+  X_init = _X_init;
+  V_init = _V_init;
+
+  for (Int_t i = 0; i < 2; i++)
+  {
+    if (trkKSFit[i].size() != 4)
+      trkKSFit[i].resize(4);
+    trkKSFit[i] = _objPMDouble->fpionChKS[i].fourMom;
+  }
+
+  for (Int_t i = 0; i < 2; i++)
+  {
+    if (trkKLFit[i].size() != 4)
+      trkKLFit[i].resize(4);
+    trkKLFit[i] = _objPMDouble->fpionChKL[i].fourMom;
+  }
+
+  KchrecKSFit = _objPMDouble->fKchrecKS.total;
+  KchboostKSFit = _objPMDouble->fKchboostKS.total;
+
+  KchrecKLFit = _objPMDouble->fKchrecKL.total;
+  KchboostKLFit = _objPMDouble->fKchboostKL.total;
+
+  ipFit = _objPMDouble->fip;
+
+  PhiMomFit = _objPMDouble->fphi.total;
 }
 
 void KinFitter::GetResults(TVectorD &X, TMatrixD &V, TVectorD &X_init, TMatrixD &V_init, std::vector<Double_t> &ipFit, std::vector<Double_t> photonFit[4], std::vector<Double_t> &KnerecFit, std::vector<Double_t> &KnereclorFit, std::vector<Double_t> &phiMomFit)

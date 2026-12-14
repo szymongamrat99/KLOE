@@ -25,6 +25,8 @@
 #include <ConstraintsPM.h>
 #include <ConstraintsNeutral.h>
 #include <Constraints3pi0.h>
+#include <ConstraintsSignalChargedSeparate.h>
+#include <ConstraintsPMDouble.h>
 
 namespace KLOE
 {
@@ -80,6 +82,8 @@ namespace KLOE
     std::unique_ptr<ConstraintsOmega> _objOmega;
     std::unique_ptr<ConstraintsPM> _objPM;
     std::unique_ptr<ConstraintsNeutral> _objNeutral;
+    std::unique_ptr<ConstraintsSignalChargedSeparate> _objSignalChargedSeparate;
+    std::unique_ptr<ConstraintsPMDouble> _objPMDouble;
 
     std::map<std::string, Double_t (KinFit::*)(Double_t *, Double_t *)>
         constraintMap = {
@@ -127,6 +131,28 @@ namespace KLOE
             {"photon6pathlab", &Constraints3PI0::Photon6PathConsvLAB},
             {"minvconsvneutralkaon", &Constraints3PI0::MinvConsvNeuKaon},
             {"minvconsvchargedkaon", &Constraints3PI0::MinvConsvChKaon}};
+    
+    std::map<std::string, Double_t (ConstraintsSignalChargedSeparate::*)(Double_t *, Double_t *)>
+        constraintMapSignalChargedSeparate = {
+            {"energyconsvlab", &ConstraintsSignalChargedSeparate::EnergyConsvLAB},
+            {"pxconsvlab", &ConstraintsSignalChargedSeparate::PxConsvLAB},
+            {"pyconsvlab", &ConstraintsSignalChargedSeparate::PyConsvLAB},
+            {"pzconsvlab", &ConstraintsSignalChargedSeparate::PzConsvLAB},
+            {"photon1pathlab", &ConstraintsSignalChargedSeparate::Photon1PathConsvLAB},
+            {"photon2pathlab", &ConstraintsSignalChargedSeparate::Photon2PathConsvLAB},
+            {"photon3pathlab", &ConstraintsSignalChargedSeparate::Photon3PathConsvLAB},
+            {"photon4pathlab", &ConstraintsSignalChargedSeparate::Photon4PathConsvLAB},
+            {"minvconsvneutralkaon", &ConstraintsSignalChargedSeparate::MinvConsvNeuKaon},
+            {"minvconsvchargedkaon", &ConstraintsSignalChargedSeparate::MinvConsvChKaon}};
+
+    std::map<std::string, Double_t (ConstraintsPMDouble::*)(Double_t *, Double_t *)>
+        constraintMapPMDouble = {
+            {"energyconsvlab", &ConstraintsPMDouble::EnergyConsvLAB},
+            {"pxconsvlab", &ConstraintsPMDouble::PxConsvLAB},
+            {"pyconsvlab", &ConstraintsPMDouble::PyConsvLAB},
+            {"pzconsvlab", &ConstraintsPMDouble::PzConsvLAB},
+            {"minvconsvkaonks", &ConstraintsPMDouble::MinvConsvChKaonKS},
+            {"minvconsvkaonkl", &ConstraintsPMDouble::MinvConsvChKaonKL}};
 
     std::map<std::string, Double_t (ConstraintsTrilateration::*)(Double_t *, Double_t *)>
         constraintMapTrilateration = {
@@ -163,6 +189,11 @@ namespace KLOE
             {"minvconsvneutralkaon", &ConstraintsNeutral::MinvConsvNeuKaon}};
 
   protected:
+    void SetPMDoubleKSVertex(const std::vector<Double_t> &vertex)
+    {
+      for (std::size_t i = 0; i < 3; ++i)
+        _objPMDouble->fKchrecKS.fourPos[i] = vertex[i];
+    }
     Int_t
         _N_free,
         _N_const,
@@ -219,11 +250,14 @@ namespace KLOE
 
     void GetResults(TVectorD &X, TMatrixD &V, TVectorD &X_init, TMatrixD &V_init, std::vector<Double_t> &ipFit, std::vector<Double_t> photonFit[4], std::vector<Double_t> &KnerecFit, std::vector<Double_t> &phiFit);
     void GetResults(TVectorD &X, TMatrixD &V, TVectorD &X_init, TMatrixD &V_init, std::vector<Double_t> trkFit[2], std::vector<Double_t> &KchrecFit, std::vector<Double_t> &KchboostFit, std::vector<Double_t> &ipFit, std::vector<Double_t> photonFit[4], std::vector<Double_t> &KnerecFit, std::vector<Double_t> &KnereclorFit);
+    void GetResultsSignalChargedSeparate(TVectorD &X, TMatrixD &V, TVectorD &X_init, TMatrixD &V_init,  std::vector<Double_t> &KchrecFit, std::vector<Double_t> &KchboostFit, std::vector<Double_t> &ipFit, std::vector<Double_t> photonFit[4], std::vector<Double_t> &KnerecFit, std::vector<Double_t> &KnereclorFit);
     void GetResultsThreePi0(TVectorD &X, TMatrixD &V, TVectorD &X_init, TMatrixD &V_init, std::vector<Double_t> trkFit[2], std::vector<Double_t> &KchrecFit, std::vector<Double_t> &KchboostFit, std::vector<Double_t> &ipFit, std::vector<Double_t> photonFit[6], std::vector<Double_t> &KnerecFit, std::vector<Double_t> &KnereclorFit);
     void GetResults(TVectorD &X, TMatrixD &V, TVectorD &X_init, TMatrixD &V_init, std::vector<Double_t> trkFit[2], std::vector<Double_t> &OmegaFit, std::vector<Double_t> &ipFit, std::vector<Double_t> photonFit[4], std::vector<Double_t> Pi0OmegaFit[2], std::vector<Double_t> &PhiMomFit);
     void GetResults(TVectorD &X, TMatrixD &V, TVectorD &X_init, TMatrixD &V_init);
 
     void GetResults(TVectorD &X, TMatrixD &V, TVectorD &X_init, TMatrixD &V_init, std::vector<Double_t> trkFit[2], std::vector<Double_t> &KchrecFit, std::vector<Double_t> &KchboostFit, std::vector<Double_t> &ipFit, std::vector<Double_t> &PhiMomFit);
+
+    void GetResults(TVectorD &X, TMatrixD &V, TVectorD &X_init, TMatrixD &V_init, std::vector<Double_t> trkKSFit[2], std::vector<Double_t> &KchrecKSFit, std::vector<Double_t> &KchboostKSFit, std::vector<Double_t> trkKLFit[2], std::vector<Double_t> &KchrecKLFit, std::vector<Double_t> &KchboostKLFit, std::vector<Double_t> &ipFit, std::vector<Double_t> &PhiMomFit);
 
     void GetResults(TVectorD &X, TMatrixD &V, TVectorD &X_init, TMatrixD &V_init, std::vector<Double_t> &ipFit, std::vector<Double_t> photonFit[4], std::vector<Double_t> &KnerecFit, std::vector<Double_t> &KnereclorFit, std::vector<Double_t> &phiMomFit);
 
