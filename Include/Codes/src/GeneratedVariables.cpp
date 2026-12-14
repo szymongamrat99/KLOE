@@ -88,7 +88,8 @@ void GeneratedVariables::classifyChannel(
     Int_t &has_000,
     Int_t &has_semileptonic,
     Int_t &has_ks_pm,
-    Int_t &has_kl_pm)
+    Int_t &has_kl_pm,
+    Int_t &has_pm0)
 {
   UInt_t Ks = 0, Kl = 0, Ksregen = 0, piplusks = 0, pipluskl = 0, piminusks = 0, piminuskl = 0, muonplusks = 0, muonpluskl = 0, muonminusks = 0, muonminuskl = 0, electronks = 0, electronkl = 0, positronks = 0, positronkl = 0, pi0ks = 0, pi0kl = 0, pi0phi = 0, piplusphi = 0, piminusphi = 0, otherphi = 0, otherkl = 0, otherks = 0, gammaphi = 0, neutrinoks = 0, neutrinokl = 0, neutrinokplus = 0, neutrinokminus = 0, Kllambda = 0, Kslambda = 0, Ksgamma = 0, Klgamma = 0, Kplusgamma = 0, Kminusgamma = 0, pi0kplus = 0, pi0kminus = 0, pipluskplus = 0, pipluskminus = 0, piminuskplus = 0, piminuskminus = 0, muonpluskplus = 0, muonpluskminus = 0, muonminuskplus = 0, muonminuskminus = 0, electronkplus = 0, electronkminus = 0, positronkplus = 0, positronkminus = 0, otherkplus = 0, otherkminus = 0, Kplus = 0, Kminus = 0;
 
@@ -102,6 +103,7 @@ void GeneratedVariables::classifyChannel(
   has_semileptonic = 0;
   has_ks_pm = 0;
   has_kl_pm = 0;
+  has_pm0 = 0;
 
   nodes.clear();
 
@@ -570,6 +572,10 @@ void GeneratedVariables::classifyChannel(
 
     bool primary_kl_pm_decay = (pipluskl_primary == 1 && piminuskl_primary == 1 && otherkl_primary == 0 && pi0kl_primary == 0 && muonpluskl_primary == 0 && muonminuskl_primary == 0 && positronkl_primary == 0 && electronkl_primary == 0 && neutrinokl_primary == 0);
 
+    bool primary_ks_pm0_decay = (piplusks_primary == 1 && piminusks_primary == 1 && pi0ks_primary == 1 && otherks_primary == 0 && muonplusks_primary == 0 && muonminusks_primary == 0 && positronks_primary == 0 && electronks_primary == 0 && neutrinoks_primary == 0);
+
+    bool primary_kl_pm0_decay = (pipluskl_primary == 1 && piminuskl_primary == 1 && pi0kl_primary == 1 && otherkl_primary == 0 && muonpluskl_primary == 0 && muonminuskl_primary == 0 && positronkl_primary == 0 && electronkl_primary == 0 && neutrinokl_primary == 0);
+
     bool primary_ks_00_decay = (pi0ks_primary == 2 && otherks_primary == 0 && piplusks_primary == 0 && piminusks_primary == 0 && muonplusks_primary == 0 && muonminusks_primary == 0 && positronks_primary == 0 && electronks_primary == 0 && neutrinoks_primary == 0);
 
     bool primary_kl_00_decay = (pi0kl_primary == 2 && otherkl_primary == 0 && pipluskl_primary == 0 && piminuskl_primary == 0 && muonpluskl_primary == 0 && muonminuskl_primary == 0 && positronkl_primary == 0 && electronkl_primary == 0 && neutrinokl_primary == 0);
@@ -603,6 +609,7 @@ void GeneratedVariables::classifyChannel(
     has_semileptonic = (channelFlags & KLOE::ChannelFlags::kHasSemiLeptonic) != 0;
     has_ks_pm = (channelFlags & KLOE::ChannelFlags::kSHasPM) != 0;
     has_kl_pm = (channelFlags & KLOE::ChannelFlags::kLHasPM) != 0;
+    has_pm0 = primary_ks_pm0_decay || primary_kl_pm0_decay;
 
     // -------------------------------------------------------------------------
     bool has_pm00_primary = (channelFlags & (KLOE::ChannelFlags::kHasPM | KLOE::ChannelFlags::kHas00)) == (KLOE::ChannelFlags::kHasPM | KLOE::ChannelFlags::kHas00);
@@ -632,6 +639,7 @@ void GeneratedVariables::classifyChannel(
     has_semileptonic = false;
     has_ks_pm = false;
     has_kl_pm = false;
+    has_pm0 = false;
   }
 }
 

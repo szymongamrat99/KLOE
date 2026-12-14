@@ -68,7 +68,8 @@ void AnalysisSegments::MCTruthClassification()
                                     _baseKin.has_000,
                                     _baseKin.has_semileptonic,
                                     _baseKin.has_ks_pm,
-                                    _baseKin.has_kl_pm);
+                                    _baseKin.has_kl_pm,
+                                    _baseKin.has_pm0);
 }
 
 ErrorHandling::ErrorCodes AnalysisSegments::GeneratedVariablesFetch(KLOE::KaonProperTimes &kaonTimesMC, Int_t nPhotons,

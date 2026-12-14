@@ -542,6 +542,7 @@ int InitialAnalysis_signal_full(TChain &chain, Controls::FileType &fileTypeOpt,
 
     const std::map<std::string, Int_t> truthFlags = {
         {"hasKsPM", base.has_ks_pm}, {"hasKlPM", base.has_kl_pm}, {"has000", base.has_000},
+        {"hasPM0", base.has_pm0},
         {"hasSemileptonic", base.has_semileptonic}, {"has_ks_00", base.has_ks_00},
         {"has_kl_00", base.has_kl_00}};
     const auto count = [&](const std::string &stage) {
@@ -613,6 +614,7 @@ int InitialAnalysis_signal_full(TChain &chain, Controls::FileType &fileTypeOpt,
               {"nv", data.GetNV()}, {"ntv", data.GetNTV()}, {"nclu", base.nclu},
               {"ntcl", base.ntcl}, {"mctruth", base.mctruth}, {"hasKsPM", base.has_ks_pm},
               {"hasKlPM", base.has_kl_pm}, {"has000", base.has_000},
+              {"hasPM0", base.has_pm0},
               {"hasSemileptonic", base.has_semileptonic}, {"has_ks_00", base.has_ks_00},
               {"has_kl_00", base.has_kl_00}};
       addStage(ints, "neutralPreselection", neutralPreselection);

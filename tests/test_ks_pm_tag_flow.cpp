@@ -99,7 +99,9 @@ void createInput(const fs::path &path)
   floats["vtxcov1"][3] = 0.16; floats["vtxcov4"][3] = 0.25; floats["vtxcov6"][3] = 0.36;
   ints["nclu"][0] = 3; ints["ntcl"][0] = 1; ints["asscl"][0] = 1;
   floats["enecl"][0] = 40.; floats["enecl"][1] = 20.; floats["enecl"][2] = 19.;
+  ints["ntmc"][0] = 7; ints["pidmc"][6] = 7; ints["vtxmc"][6] = 3; ints["kine"][6] = 107;
   tree.Fill();
+  ints["ntmc"][0] = 6;
   reset(); ints["nev"][0] = 3;
   vertex(0, 1, 2., goodMomentum); vertex(1, 1, 20., 100.);
   tree.Fill();
@@ -225,7 +227,7 @@ void checkOutput(const fs::path &path, const std::vector<int> &expected)
   Int_t pmpi0Candidate = 0, pmpi0Flight = 0, pmpi0MissingStatus = 0, pmpi0Triangle = 0;
   Double_t pmpi0Mass2 = 0., pmpi0Mass = 0.;
   std::vector<Double_t> *flight = nullptr, *missing = nullptr, *track1 = nullptr, *track2 = nullptr;
-  Int_t mcflag = -1, mctruth = -1, hasKsPM = -1, generatedPhotonStatus = -1;
+  Int_t mcflag = -1, mctruth = -1, hasKsPM = -1, hasPM0 = -1, generatedPhotonStatus = -1;
   bool ksFitConverged = false, klFitConverged = false;
   std::vector<Int_t> *ksIndices = nullptr, *klIndices = nullptr, *neutral = nullptr;
   std::vector<Double_t> *ksMc = nullptr;
@@ -268,6 +270,7 @@ void checkOutput(const fs::path &path, const std::vector<int> &expected)
   tree->SetBranchAddress("mcflag", &mcflag);
   tree->SetBranchAddress("mctruth", &mctruth);
   tree->SetBranchAddress("hasKsPM", &hasKsPM);
+  tree->SetBranchAddress("hasPM0", &hasPM0);
   tree->SetBranchAddress("generatedPhotonsStatus", &generatedPhotonStatus);
   tree->SetBranchAddress("Kchmc", &ksMc);
   for (size_t i = 0; i < expected.size(); ++i)
@@ -277,6 +280,7 @@ void checkOutput(const fs::path &path, const std::vector<int> &expected)
     BOOST_CHECK_EQUAL(mcflag, 0);
     BOOST_CHECK_EQUAL(mctruth, 0);
     BOOST_CHECK_EQUAL(hasKsPM, 0);
+    BOOST_CHECK_EQUAL(hasPM0, 0);
     BOOST_CHECK_EQUAL(generatedPhotonStatus, 0);
     BOOST_REQUIRE(ksMc);
     BOOST_CHECK(std::all_of(ksMc->begin(), ksMc->end(), [](Double_t value) { return value == 0.; }));
@@ -583,23 +587,63 @@ BOOST_AUTO_TEST_CASE(ks_tag_is_independent_of_kl_selection)
   auto *mcTree = dynamic_cast<TTree *>(mcFile.Get("h1"));
   BOOST_REQUIRE(mcTree);
   BOOST_REQUIRE_EQUAL(mcTree->GetEntries(), 4);
-  Int_t truth = 0, ksFlag = 0, klFlag = 0, generatedError = -1;
+  Int_t truth = 0, ksFlag = 0, klFlag = 0, pm0Flag = -1, generatedError = -1;
   std::vector<Double_t> *ksMc = nullptr, *klMc = nullptr, *ksTrack = nullptr, *klTrack = nullptr;
   mcTree->SetBranchAddress("mctruth", &truth);
   mcTree->SetBranchAddress("hasKsPM", &ksFlag);
   mcTree->SetBranchAddress("hasKlPM", &klFlag);
+  mcTree->SetBranchAddress("hasPM0", &pm0Flag);
   mcTree->SetBranchAddress("generatedErrorCode", &generatedError);
   mcTree->SetBranchAddress("Kchmc", &ksMc); mcTree->SetBranchAddress("Knemc", &klMc);
   mcTree->SetBranchAddress("trk1KSmc", &ksTrack); mcTree->SetBranchAddress("trk1KLmc", &klTrack);
   mcTree->GetEntry(0);
   BOOST_CHECK_EQUAL(truth, 7);
   BOOST_CHECK_EQUAL(ksFlag, 1); BOOST_CHECK_EQUAL(klFlag, 1);
+  BOOST_CHECK_EQUAL(pm0Flag, 0);
   BOOST_CHECK_EQUAL(generatedError, 0);
   BOOST_REQUIRE(ksMc); BOOST_REQUIRE(klMc); BOOST_REQUIRE(ksTrack); BOOST_REQUIRE(klTrack);
   BOOST_CHECK_EQUAL(ksMc->at(6), 2.);
   BOOST_CHECK_EQUAL(klMc->at(6), 30.);
   BOOST_CHECK_EQUAL(ksTrack->size(), 4);
   BOOST_CHECK_EQUAL(klTrack->size(), 4);
+  mcTree->GetEntry(1);
+  BOOST_CHECK_EQUAL(truth, 9);
+  BOOST_CHECK_EQUAL(ksFlag, 1);
+  BOOST_CHECK_EQUAL(klFlag, 0);
+  BOOST_CHECK_EQUAL(pm0Flag, 1);
+  mcTree->GetEntry(2);
+  BOOST_CHECK_EQUAL(pm0Flag, 0);
+  auto *mcCounts = dynamic_cast<TTree *>(mcFile.Get("EventCounts"));
+  BOOST_REQUIRE(mcCounts);
+  std::string *countStage = nullptr, *countCategory = nullptr;
+  Long64_t count = 0;
+  mcCounts->SetBranchAddress("stage", &countStage);
+  mcCounts->SetBranchAddress("category", &countCategory);
+  mcCounts->SetBranchAddress("count", &count);
+  bool sawPm0Count = false;
+  for (Long64_t i = 0; i < mcCounts->GetEntries(); ++i)
+  {
+    mcCounts->GetEntry(i);
+    if (*countStage == "selected" && *countCategory == "hasPM0")
+    {
+      BOOST_CHECK_EQUAL(count, 1);
+      sawPm0Count = true;
+    }
+  }
+  BOOST_CHECK(sawPm0Count);
+
+  active.modules.classifyMCVariables = false;
+  run(12);
+  TFile unclassified((tmp / "output" / "ALL_PHYS_TAG_KS_PM_NoSmearing" /
+      "mk0_initial_analysis_all_phys_TAG_KS_PM_NoSmearing_DOUBLE_PICH_KL_CONTROL_SAMPLE_TAG_12.root").string().c_str(), "READ");
+  auto *unclassifiedTree = dynamic_cast<TTree *>(unclassified.Get("h1"));
+  BOOST_REQUIRE(unclassifiedTree);
+  BOOST_REQUIRE_EQUAL(unclassifiedTree->GetEntries(), 4);
+  Int_t unclassifiedPM0 = -1;
+  unclassifiedTree->SetBranchAddress("hasPM0", &unclassifiedPM0);
+  unclassifiedTree->GetEntry(1);
+  BOOST_CHECK_EQUAL(unclassifiedPM0, 0);
+  active.modules.classifyMCVariables = true;
 
   type = Controls::FileType::DATA;
   active.modules.signalOnly = false;

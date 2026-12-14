@@ -427,6 +427,7 @@ namespace KLOE
         has_ks_00 = 0,
         has_kl_00 = 0,
         has_000 = 0,
+        has_pm0 = 0,
         has_semileptonic = 0,
         has_ks_pm = 0,
         has_kl_pm = 0;
@@ -1014,6 +1015,7 @@ namespace KLOE
       mcflag = 0;
       has_ks_pm = 0;
       has_kl_pm = 0;
+      has_pm0 = 0;
 
       Chi2SignalKinFit = 999999.;
       Chi2OmegaKinFit = 999999.;

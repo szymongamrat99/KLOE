@@ -88,6 +88,15 @@ produktów rozpadu. Obie flagi mogą być jednocześnie równe 1. Rozpad
 zregenerowanego KS nie jest tu liczony, tak jak w dotychczasowym `has00`.
 Dla danych obie flagi mają wartość 0.
 
+`hasPM0 == 1` oznacza, że pierwotny KS lub KL z φ rozpada się dokładnie na
+π⁺π⁻π⁰, bez innych bezpośrednich produktów rozpadu tego kaonu. Nie obejmuje
+rozpadu zregenerowanego KS; produkty drugiego kaonu nie są ograniczane.
+Flaga nie rozróżnia KS od KL: kombinacja `hasKsPM == 1 && hasPM0 == 1`
+oznacza pierwotne KS→π⁺π⁻ i KL→π⁺π⁻π⁰. Dla danych lub wyłączonej
+klasyfikacji MC `hasPM0` wynosi 0. Jest to adnotacja MC, nie decyzja o tagu.
+W `EventCounts` kategoria `hasPM0` zlicza zdarzenia MC z tą flagą na danym
+etapie; nie zastępuje indywidualnych wpisów w `h1`.
+
 `mctruth == 9` oznacza φ→KS KL z rozpadami (π⁺π⁻)(π⁺π⁻π⁰), w obu
 przypisaniach do KS i KL, bez dodatkowych bezpośrednich produktów rozpadu
 kaonów. Kod 8 pozostaje zarezerwowany dla sumy MC w istniejących mapach.

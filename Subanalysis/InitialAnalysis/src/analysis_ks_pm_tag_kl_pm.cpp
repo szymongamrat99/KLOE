@@ -325,6 +325,7 @@ int RunKsTagFlow(TChain &chain, Controls::FileType &fileTypeOpt,
     }
     const std::map<std::string, Int_t> truthFlags = {
         {"hasKsPM", base.has_ks_pm}, {"hasKlPM", base.has_kl_pm}, {"has000", base.has_000},
+        {"hasPM0", base.has_pm0},
         {"hasSemileptonic", base.has_semileptonic}, {"has_ks_00", base.has_ks_00}, {"has_kl_00", base.has_kl_00}};
     const auto count = [&](const std::string &stage) {
       writer.CountStage(stage, isMC, base.mctruth, truthFlags, readMC);
@@ -351,6 +352,7 @@ int RunKsTagFlow(TChain &chain, Controls::FileType &fileTypeOpt,
               {"mctruth", base.mctruth}, {"generatedErrorCode", static_cast<Int_t>(generatedError)},
               {"hasKsPM", base.has_ks_pm}, {"hasKlPM", base.has_kl_pm},
               {"has000", base.has_000}, {"hasSemileptonic", base.has_semileptonic},
+              {"hasPM0", base.has_pm0},
               {"has_ks_00", base.has_ks_00}, {"has_kl_00", base.has_kl_00}};
       addStage(ints, "neutralClusters", neutralStage);
       addStage(ints, "chargedInputs", inputsStage);

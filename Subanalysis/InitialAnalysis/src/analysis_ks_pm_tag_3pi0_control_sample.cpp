@@ -536,6 +536,7 @@ int InitialAnalysis_ks_pm_tag_3pi0(TChain &chain, Controls::FileType &fileTypeOp
       {"isrFlag", baseKin.isr_flag}, {"hasPM", baseKin.has_pm},
       {"has_ks_00", baseKin.has_ks_00}, {"has_kl_00", baseKin.has_kl_00},
       {"has000", baseKin.has_000}, {"hasSemileptonic", baseKin.has_semileptonic},
+      {"hasPM0", baseKin.has_pm0},
       {"hasKsPM", baseKin.has_ks_pm}, {"hasKlPM", baseKin.has_kl_pm}};
     const auto countStage = [&](const std::string &stage)
     {
@@ -1221,6 +1222,7 @@ int InitialAnalysis_ks_pm_tag_3pi0(TChain &chain, Controls::FileType &fileTypeOp
           {"has_ks_00", baseKin.has_ks_00},
           {"has_kl_00", baseKin.has_kl_00},
           {"has000", baseKin.has_000},
+          {"hasPM0", baseKin.has_pm0},
           {"hasSemileptonic", baseKin.has_semileptonic},
           {"hasKsPM", baseKin.has_ks_pm},
           {"hasKlPM", baseKin.has_kl_pm}};

@@ -132,7 +132,9 @@ status and empty results; it does not reject the tag.
 the status glossary for the parameter order and result branches.
 MC truth flags are annotations; DATA output retains the same MC branches with
 zero/empty values while MC input branches are not read when classification
-is disabled.
+is disabled. `hasPM0` flags an exact primary KS or KL → π⁺π⁻π⁰ decay;
+`hasKsPM && hasPM0` identifies the KS→π⁺π⁻, KL→π⁺π⁻π⁰ MC topology.
+The flag is also counted as `hasPM0` in `EventCounts` for classified MC.
 
 The shared flow is extended by implementing `KsTagSignalPipeline` and
 registering the new pipeline alongside the charged-PM and 3π⁰ pipelines.

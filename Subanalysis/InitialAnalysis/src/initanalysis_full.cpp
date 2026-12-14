@@ -724,7 +724,8 @@ int InitialAnalysis_full(TChain &chain, Controls::FileType &fileTypeOpt, ErrorHa
           baseKin.has_000,
           baseKin.has_semileptonic,
           baseKin.has_ks_pm,
-          baseKin.has_kl_pm);
+          baseKin.has_kl_pm,
+          baseKin.has_pm0);
 
       MctruthCounter(mctruth, mctruth_num);
       // -------------------------------------------------------------------
@@ -2150,6 +2151,7 @@ int InitialAnalysis_full(TChain &chain, Controls::FileType &fileTypeOpt, ErrorHa
           {"has_ks_00", baseKin.has_ks_00},
           {"has_kl_00", baseKin.has_kl_00},
           {"has000", baseKin.has_000},
+          {"hasPM0", baseKin.has_pm0},
           {"hasSemileptonic", baseKin.has_semileptonic},
           {"hasKsPM", baseKin.has_ks_pm},
           {"hasKlPM", baseKin.has_kl_pm}};

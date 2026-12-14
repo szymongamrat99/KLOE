@@ -41,7 +41,7 @@ struct RegenerationFixture
   std::vector<std::vector<Double_t>> tracks, photons, clusters;
   std::vector<Int_t> good;
   Int_t muPlus = 0, muMinus = 0;
-  Int_t hasKs00 = -1, hasKl00 = -1;
+  Int_t hasKs00 = -1, hasKl00 = -1, hasPm0 = -1;
   Int_t otherFlag = -1;
   RegenerationTruth result;
 
@@ -73,7 +73,7 @@ struct RegenerationFixture
           hasSemi = 0, hasKs = 0, hasKl = 0;
     generated.classifyChannel(logger, pid.size(), mother.size(), pid.data(), vertices.data(),
                               mother.data(), kine.data(), parents.data(), mcflag, truth, semi, otherFlag,
-                              isr, hasPm, hasKs00, hasKl00, has000, hasSemi, hasKs, hasKl);
+                              isr, hasPm, hasKs00, hasKl00, has000, hasSemi, hasKs, hasKl, hasPm0);
     return truth;
   }
 };
@@ -262,6 +262,43 @@ BOOST_AUTO_TEST_CASE(four_charged_pions_and_pi0_have_a_distinct_truth_code)
   KLOE::channEventCount[9] = 1;
   BOOST_CHECK_EQUAL(KLOE::TotalCountMC(), 1);
   KLOE::channEventCount = savedCounts;
+}
+
+BOOST_AUTO_TEST_CASE(pm0_flag_follows_primary_decay_not_other_kaon_or_regeneration)
+{
+  RegenerationFixture f;
+  f.pid = {16, 10, 8, 9, 8, 9, 7};
+  f.vertices = {1, 1, 2, 2, 3, 3, 3};
+  f.mother = {50, 16, 10};
+  f.kine = {101, 102, 103, 104, 105, 106, 107};
+  f.parents = {0, 101, 102};
+  BOOST_CHECK_EQUAL(f.classify(), 9);
+  BOOST_CHECK_EQUAL(f.hasPm0, 1);
+  f.vertices[6] = 2;
+  BOOST_CHECK_EQUAL(f.classify(), 9);
+  BOOST_CHECK_EQUAL(f.hasPm0, 1);
+
+  f.pid.push_back(1); f.vertices.push_back(3); f.kine.push_back(108);
+  f.classify();
+  BOOST_CHECK_EQUAL(f.hasPm0, 1);
+  f.vertices.back() = 2;
+  f.classify();
+  BOOST_CHECK_EQUAL(f.hasPm0, 0);
+  f.pid.pop_back(); f.vertices.pop_back(); f.kine.pop_back();
+  f.vertices[6] = 3;
+  f.classify();
+  BOOST_CHECK_EQUAL(f.hasPm0, 1);
+  f.classify(0);
+  BOOST_CHECK_EQUAL(f.hasPm0, 0);
+
+  RegenerationFixture regenerated;
+  regenerated.pid = {16, 10, 16, 8, 9, 7};
+  regenerated.vertices = {1, 1, 2, 3, 3, 3};
+  regenerated.mother = {50, 10, 16};
+  regenerated.kine = {101, 102, 103, 104, 105, 106};
+  regenerated.parents = {0, 102, 103};
+  regenerated.classify();
+  BOOST_CHECK_EQUAL(regenerated.hasPm0, 0);
 }
 
 BOOST_AUTO_TEST_CASE(regeneration_is_written_before_preselection_and_after_tag)
