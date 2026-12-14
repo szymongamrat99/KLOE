@@ -105,6 +105,14 @@ struct TriangleSixResult
   Double_t vertexSpread = 0.;
 };
 
+struct TriangleTwoResult
+{
+  StageResult stage;
+  std::vector<Int_t> indices;
+  std::vector<Double_t> pion, photons[2], residuals;
+  Double_t residualSum = 0., vertexSpread = 0.;
+};
+
 struct CombinedFitUncertainties
 {
   std::vector<Double_t> tracks[2], chargedVertex, neutralVertex, bhabhaVertex;
@@ -176,6 +184,7 @@ public:
   // Qmiss is sqrt(Emiss^2 + |Pmiss|^2), as in initanalysis_full.
   StageResult ChargedQmiss(const ChargedCandidate &candidate, const StageResult &boost,
                            const std::vector<Double_t> &boosted, Double_t &qmiss);
+  StageResult ChargedMomentumFromVertex(const ChargedCandidate &candidate, std::vector<Double_t> &kaon);
   ChargedFitResult FitChargedPM(KLOE::PMKinFit &fit, const ChargedCandidate &candidate);
   ChargedDoubleFitResult FitChargedPMDouble(KLOE::PMDoubleKinFit &fit,
                                              const ChargedCandidate &ks, const ChargedCandidate &kl);
@@ -193,6 +202,9 @@ public:
                                           const std::vector<Int_t> &clusterNumbers,
                                           const StageResult &boost, const std::vector<Double_t> &boosted,
                                           const StageResult &ipStage, const std::vector<Double_t> &ip);
+  TriangleTwoResult ReconstructTriangleTwo(const StageResult &clusters,
+                                           const StageResult &boost, const std::vector<Double_t> &boosted,
+                                           const StageResult &ipStage, const std::vector<Double_t> &ip);
   SignalFitResult FitSignal(KLOE::SignalKinFit &fit, const ChargedCandidate &charged,
                             const TriangleResult &neutral, const CombinedFitUncertainties &uncertainties);
   ThreePi0FitResult FitThreePi0(KLOE::ThreePi0KinFit &fit, const ChargedCandidate &charged,

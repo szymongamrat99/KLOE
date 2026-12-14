@@ -65,3 +65,33 @@ private:
   Double_t _fitLab = -999., _fitCM = -999.;
   Double_t _doubleKSLab = -999., _doubleKSCM = -999., _doubleKLLab = -999., _doubleKLCM = -999.;
 };
+
+class KsTagChargedPMPi0 final : public KsTagSignalPipeline
+{
+public:
+  KsTagChargedPMPi0(AnalysisSegments &segments, KLOE::BaseKinematics &base,
+                    ErrorHandling::ErrorLogs &logger, bool triangleEnabled);
+  const char *name() const override { return "KLPMPi0"; }
+  void reset() override;
+  StageResult reconstruct(ChargedInputs &inputs, const ChargedCandidate &ks,
+                          const StageResult &ksBoostStage, const std::vector<Double_t> &ksBoost,
+                          const StageResult &ksIpStage, const std::vector<Double_t> &ksIp,
+                          const ChargedFitResult &ksFit, const StageResult &neutralClusters) override;
+  StageResult preselection() const override { return _preselection; }
+  StageResult candidate() const override { return _charged.stage; }
+  void addOutput(std::map<std::string, Int_t> &ints, std::map<std::string, Double_t> &floats,
+                 std::map<std::string, std::vector<Int_t>> &intArrays,
+                 std::map<std::string, std::vector<Double_t>> &floatArrays,
+                 bool savePulls) const override;
+
+private:
+  AnalysisSegments &_segments;
+  KLOE::BaseKinematics &_base;
+  ErrorHandling::ErrorLogs &_logger;
+  bool _triangleEnabled;
+  StageResult _preselection, _momentumStage, _missingStage;
+  ChargedCandidate _charged;
+  TriangleTwoResult _triangle;
+  std::vector<Double_t> _kaon, _missing;
+  Double_t _missingMass2 = 0., _missingMass = 0.;
+};

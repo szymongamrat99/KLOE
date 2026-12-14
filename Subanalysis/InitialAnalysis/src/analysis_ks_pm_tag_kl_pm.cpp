@@ -241,6 +241,8 @@ int RunKsTagFlow(TChain &chain, Controls::FileType &fileTypeOpt,
   {
     signalPipelines.push_back(std::make_unique<KsTagChargedPM>(segments, base, obj, logger, active.modules));
     signalPipelines.push_back(std::make_unique<KsTagThreePi0>(segments, base, data, obj, logger, active.modules));
+    signalPipelines.push_back(std::make_unique<KsTagChargedPMPi0>(
+        segments, base, logger, active.modules.triangleReconstruction));
   }
   catch (const std::exception &error)
   {

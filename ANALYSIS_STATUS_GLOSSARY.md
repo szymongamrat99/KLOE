@@ -37,6 +37,37 @@ Każda para ma postać `<nazwa>Status`, `<nazwa>Error`.
 | `pairTrianglePi0`, `pairTriangleAllPi0`, `pairSignalFitPi0`, `pairThreePi0FitPi0` | Parowanie wyników obu wariantów triangle i obu fitów. |
 | `pairTriFitOmega`, `pairTriangleOmega`, `pairTriangleAllOmega`, `pairSignalFitOmega` | Parowanie do ω z fotonów i śladów. To nie jest fit ω. |
 
+### Osobny sygnał KL→π⁺π⁻π⁰ po tagu KS→π⁺π⁻
+
+W inkluzywnym `TAG_KS_PM` pary statusów `KLPMpi0Preselection`,
+`KLPMpi0Candidate`, `KLPMpi0KaonFlight`, `KLPMpi0Missing` i
+`KLPMpi0Triangle` dotyczą wyłącznie tego sygnału. Preselekcja zlicza dwa
+naładowane wierzchołki i dwa neutralne klastry, ale nie blokuje obliczeń:
+masa brakująca nie wymaga fotonów, a triangle nie wymaga kandydata KL ze
+śladów. Żaden z tych etapów nie odrzuca tagu. Przy dostępnych zależnościach
+brak dwóch klastrów daje triangle `FAILED`; brak zależności lub wyłączony
+moduł daje `NOT_RUN`.
+Liczniki to `signal/KLPMPi0/preselection` i `signal/KLPMPi0/candidate`.
+
+`KLPMpi0ChargedIndices` zawiera indeksy wierzchołka i dwóch śladów liczone od
+zera; `KLPMpi0ChargedPair`, `KLPMpi0Track1`, `KLPMpi0Track2` opisują
+rekonstrukcję ze śladów. `KLPMpi0KaonFlight` ma format
+`[px,py,pz,E,|p|,m,x,y,z,...]`, a `KLPMpi0Missing` to
+`pKL - pπ+ - pπ-` w kolejności `[px,py,pz,E]` (MeV). Kwadrat masy
+brakującej `KLPMpi0MissingMass2` zapisuje się bez obcinania wartości ujemnych
+(MeV²); `KLPMpi0MissingMass = sign(m²) sqrt(abs(m²))` (MeV). Puste wektory
+i skalar `-999` oznaczają brak udanego wyniku.
+
+`KLPMpi0PhotonIndices` to indeksy od zera do `neutralCluList`;
+`KLPMpi0PhotonClusterNumbers` to numery klastrów od 1. Czteropędy
+`KLPMpi0TrianglePhoton1/2` są w kolejności `[px,py,pz,E]`,
+`KLPMpi0TrianglePion` ma format `[px,py,pz,E,|p|,m,x,y,z,t]` (MeV, cm,
+ns). `KLPMpi0TriangleResiduals`, `KLPMpi0TriangleResidualSum` (ns) i
+`KLPMpi0TriangleVertexSpread` (cm) opisują wybraną parę. Wybór pary
+minimalizuje rozrzut wierzchołków bez cięcia na masę π⁰. Założenia pędu i
+możliwy bias wyboru wierzchołka naładowanego opisuje README; wymagają one
+walidacji fizycznej.
+
 Na przykład `threePi0FitStatus == 0` może oznaczać wyłączony fit albo brak
 KS; sprawdź konfigurację i `chargedKSStatus`. `threePi0FitStatus == 3`
 wymaga sprawdzenia `threePi0FitError` i logu. Wektor `threePi0FitErrors`

@@ -9,6 +9,7 @@ add_library(InitialAnalysis SHARED
             src/analysis_ks_pm_tag_kl_3pi0.cpp
             src/analysis_signal_full.cpp
             src/KsTagChargedPM.cpp
+            src/KsTagChargedPMPi0.cpp
             inc/auxiliary_methods.cpp
             inc/AnalysisSegments.cpp)
 

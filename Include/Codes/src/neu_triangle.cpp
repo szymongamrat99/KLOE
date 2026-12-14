@@ -12,7 +12,7 @@ int neu_triangle(Double_t *TrcSumFinal, Double_t *vtxSigmaFinal, Double_t Clu5Ve
 
 int neu_triangle(Double_t *TrcSumFinal, Double_t *vtxSigmaFinal, Double_t Clu5Vec[][5], Double_t *ip, Double_t *Phi4Mom, Double_t *Kne4Mom, Double_t *Kne4Vec, Double_t *trc, ErrorHandling::ErrorLogs &logger, Int_t photonCount)
 {
-  if (photonCount != 4 && photonCount != 6)
+  if (photonCount != 2 && photonCount != 4 && photonCount != 6)
     return int(ErrorHandling::ErrorCodes::INVALID_PHOTON_NUMBER);
   const auto invalid = [&](ErrorHandling::ErrorCodes error, const char *message)
   {

@@ -222,6 +222,9 @@ void checkOutput(const fs::path &path, const std::vector<int> &expected)
   Int_t nev = 0, ksStatus = 0, klStatus = 0, pmPre = 0, threePi0Pre = 0;
   Int_t neutralStatus = 0, sixGammaStatus = 0, ksFit = 0, klFit = 0, tagCutStatus = 0;
   Int_t doubleFit = 0, doublePullsStatus = 0;
+  Int_t pmpi0Candidate = 0, pmpi0Flight = 0, pmpi0MissingStatus = 0, pmpi0Triangle = 0;
+  Double_t pmpi0Mass2 = 0., pmpi0Mass = 0.;
+  std::vector<Double_t> *flight = nullptr, *missing = nullptr, *track1 = nullptr, *track2 = nullptr;
   Int_t mcflag = -1, mctruth = -1, hasKsPM = -1, generatedPhotonStatus = -1;
   bool ksFitConverged = false, klFitConverged = false;
   std::vector<Int_t> *ksIndices = nullptr, *klIndices = nullptr, *neutral = nullptr;
@@ -241,6 +244,16 @@ void checkOutput(const fs::path &path, const std::vector<int> &expected)
   tree->SetBranchAddress("KLPMFitStatus", &klFit);
   tree->SetBranchAddress("PMDoubleFitStatus", &doubleFit);
   tree->SetBranchAddress("PMDoubleFitPullsStatus", &doublePullsStatus);
+  tree->SetBranchAddress("KLPMpi0CandidateStatus", &pmpi0Candidate);
+  tree->SetBranchAddress("KLPMpi0KaonFlightStatus", &pmpi0Flight);
+  tree->SetBranchAddress("KLPMpi0MissingStatus", &pmpi0MissingStatus);
+  tree->SetBranchAddress("KLPMpi0TriangleStatus", &pmpi0Triangle);
+  tree->SetBranchAddress("KLPMpi0KaonFlight", &flight);
+  tree->SetBranchAddress("KLPMpi0Missing", &missing);
+  tree->SetBranchAddress("KLPMpi0Track1", &track1);
+  tree->SetBranchAddress("KLPMpi0Track2", &track2);
+  tree->SetBranchAddress("KLPMpi0MissingMass2", &pmpi0Mass2);
+  tree->SetBranchAddress("KLPMpi0MissingMass", &pmpi0Mass);
   tree->SetBranchAddress("KchrecPMDoubleFitKS", &doubleKS);
   tree->SetBranchAddress("KchrecPMDoubleFitKL", &doubleKL);
   tree->SetBranchAddress("phiMomPMDoubleFit", &doublePhi);
@@ -290,6 +303,21 @@ void checkOutput(const fs::path &path, const std::vector<int> &expected)
       BOOST_CHECK_EQUAL(ksIndices->at(0), 1);
       BOOST_CHECK_EQUAL(klIndices->at(0), 3);
       BOOST_CHECK_EQUAL(klStatus, 1);
+      BOOST_CHECK_EQUAL(pmpi0Candidate, 1);
+      BOOST_CHECK_EQUAL(pmpi0Flight, 1);
+      BOOST_CHECK_EQUAL(pmpi0MissingStatus, 1);
+      BOOST_CHECK_EQUAL(pmpi0Triangle, 2);
+      BOOST_REQUIRE(flight); BOOST_REQUIRE(missing); BOOST_REQUIRE(track1); BOOST_REQUIRE(track2);
+      BOOST_REQUIRE_EQUAL(flight->size(), 10);
+      BOOST_REQUIRE_EQUAL(missing->size(), 4);
+      for (size_t j = 0; j < 4; ++j)
+        BOOST_CHECK_SMALL(missing->at(j) - flight->at(j) + track1->at(j) + track2->at(j), 1e-8);
+      double expectedMass2 = missing->at(3) * missing->at(3);
+      for (size_t j = 0; j < 3; ++j) expectedMass2 -= missing->at(j) * missing->at(j);
+      BOOST_CHECK_SMALL(expectedMass2 - pmpi0Mass2, 1e-8);
+      BOOST_CHECK_LT(pmpi0Mass2, 0.);
+      BOOST_CHECK_LT(pmpi0Mass, 0.);
+      BOOST_CHECK_SMALL(std::copysign(pmpi0Mass * pmpi0Mass, pmpi0Mass) - pmpi0Mass2, 1e-8);
       BOOST_CHECK(*neutral == std::vector<Int_t>{2});
       BOOST_REQUIRE_EQUAL(doubleFit, 1);
       BOOST_REQUIRE(doubleKS); BOOST_REQUIRE(doubleKL); BOOST_REQUIRE(doublePhi); BOOST_REQUIRE(doublePulls);
@@ -320,6 +348,14 @@ void checkOutput(const fs::path &path, const std::vector<int> &expected)
       for (size_t component = 0; component < 4; ++component)
         BOOST_CHECK_SMALL(doublePhi->at(component) - doubleKS->at(component) - doubleKL->at(component), 0.1);
     }
+    if (nev == 4)
+    {
+      BOOST_CHECK_NE(pmpi0Candidate, 1);
+      BOOST_CHECK_EQUAL(pmpi0MissingStatus, 0);
+      BOOST_REQUIRE(missing);
+      BOOST_CHECK(missing->empty());
+      BOOST_CHECK_EQUAL(pmpi0Mass2, -999.);
+    }
   }
   BOOST_CHECK_MESSAGE(ksFitConverged, "At least one KS PM fit should converge");
   BOOST_CHECK_MESSAGE(klFitConverged, "At least one KL PM fit should converge");
@@ -345,6 +381,72 @@ void checkOutput(const fs::path &path, const std::vector<int> &expected)
   BOOST_CHECK_EQUAL(dataCounts.at("tagCut/InvMassKch"), 4);
   BOOST_CHECK_EQUAL(dataCounts.at("selected"), static_cast<Long64_t>(expected.size()));
 }
+}
+
+BOOST_AUTO_TEST_CASE(two_photon_triangle_and_independent_flight_momentum)
+{
+  ErrorHandling::ErrorLogs logger;
+  TChain chain("h1");
+  KLOE::DataAccessWrapper data(chain, logger);
+  KLOE::BaseKinematics kinematics;
+  kinematics.resize();
+  KLOE::pm00 obj;
+  AnalysisSegments segments(data, kinematics, obj, logger);
+  const StageResult passed{StageStatus::PASSED, ErrorHandling::ErrorCodes::NO_ERROR};
+  const StageResult notRun;
+  const std::vector<Double_t> boost{-85., 0., 0., 520.}, ip{0., 0., 0.};
+  kinematics.bhabha_mom = {15., 0., 0., 1020.};
+  const double positions[3][3] = {{100., 20., 10.}, {80., -30., 10.}, {120., 40., -20.}};
+  for (int i = 0; i < 3; ++i)
+  {
+    for (int j = 0; j < 3; ++j)
+      kinematics.cluster[j].push_back(positions[i][j]);
+    const double distance = std::sqrt(std::pow(positions[i][0] - 20., 2) +
+                                      std::pow(positions[i][1], 2) + std::pow(positions[i][2], 2));
+    kinematics.cluster[3].push_back((100. + distance) / PhysicsConstants::cVel + (i == 1 ? 0.5 : 0.));
+    kinematics.cluster[4].push_back(50.);
+    kinematics.neutralCluList.push_back(i + 1);
+  }
+  const auto result = segments.ReconstructTriangleTwo(passed, passed, boost, passed, ip);
+  BOOST_REQUIRE(result.stage.status == StageStatus::PASSED);
+  BOOST_REQUIRE_EQUAL(result.indices.size(), 2);
+  BOOST_CHECK_EQUAL(result.indices[0], 0);
+  BOOST_CHECK_EQUAL(result.indices[1], 2);
+  BOOST_REQUIRE_EQUAL(result.pion.size(), 10);
+  BOOST_CHECK_SMALL(result.pion[6] - 20., 1e-8);
+  BOOST_CHECK_SMALL(result.pion[7], 1e-8);
+  BOOST_CHECK_SMALL(result.vertexSpread, 1e-8);
+  BOOST_CHECK_SMALL(result.residualSum, 1e-8);
+  for (size_t j = 0; j < 4; ++j)
+    BOOST_CHECK_SMALL(result.pion[j] - result.photons[0][j] - result.photons[1][j], 1e-8);
+  BOOST_CHECK(std::isfinite(result.pion[5]) && result.pion[5] > 0.);
+  BOOST_CHECK(segments.ReconstructTriangleTwo(passed, notRun, boost, passed, ip).stage.status == StageStatus::NOT_RUN);
+  kinematics.neutralCluList.resize(1);
+  BOOST_CHECK(segments.ReconstructTriangleTwo(passed, passed, boost, passed, ip).stage.status == StageStatus::FAILED);
+  kinematics.neutralCluList = {1, 4};
+  BOOST_CHECK(segments.ReconstructTriangleTwo(passed, passed, boost, passed, ip).stage.status == StageStatus::ERROR);
+
+  PhysicsConstants::mK0 = 497.611;
+  kinematics.bhabha_mom = {15., 2., 1., 1020.};
+  kinematics.bhabha_vtx = {1., 2., 3.};
+  ChargedCandidate candidate;
+  candidate.stage = passed;
+  candidate.kaon = {1., 2., 3., 400., 0., 0., 21., 12., 8., 0.};
+  std::vector<Double_t> first, second;
+  BOOST_REQUIRE(segments.ChargedMomentumFromVertex(candidate, first).status == StageStatus::PASSED);
+  candidate.kaon[0] = -300.; candidate.kaon[1] = 4.; candidate.kaon[2] = 50.;
+  BOOST_REQUIRE(segments.ChargedMomentumFromVertex(candidate, second).status == StageStatus::PASSED);
+  BOOST_REQUIRE_EQUAL(first.size(), 10);
+  BOOST_CHECK_EQUAL_COLLECTIONS(first.begin(), first.end(), second.begin(), second.end());
+  BOOST_CHECK_SMALL(first[0] * 10. - first[1] * 20., 1e-8);
+  BOOST_CHECK_SMALL(first[0] * 5. - first[2] * 20., 1e-8);
+  double oppositeMass2 = std::pow(kinematics.bhabha_mom[3] - first[3], 2);
+  for (size_t i = 0; i < 3; ++i)
+    oppositeMass2 -= std::pow(kinematics.bhabha_mom[i] - first[i], 2);
+  BOOST_CHECK_SMALL(oppositeMass2 - std::pow(PhysicsConstants::mK0, 2), 1e-6);
+  candidate.kaon[6] = 1.; candidate.kaon[7] = 2.; candidate.kaon[8] = 3.;
+  BOOST_CHECK(segments.ChargedMomentumFromVertex(candidate, second).status == StageStatus::ERROR);
+  BOOST_CHECK(second.empty());
 }
 
 BOOST_AUTO_TEST_CASE(pm_double_fit_enforces_both_masses_and_conservation)
@@ -646,6 +748,7 @@ BOOST_AUTO_TEST_CASE(ks_tag_is_independent_of_three_pi0_signal)
   Int_t nev = 0, pre = 0, six = 0, tag = 0, pairing = 0;
   Int_t triangleSixStatus = 0, fitThreePi0Status = 0, fourGammaStatus = 0, triangleStatus = 0;
   Int_t signalFitStatus = 0, omegaFitStatus = 0, neutralFitStatus = 0;
+  Int_t pmpi0Candidate = 0, pmpi0Triangle = 0, pmpi0Missing = 0;
   Int_t ksTimeStatus = 0, klTimeStatus = 0;
   Int_t klThreePi0TimeStatus = 0;
   Double_t ksTime = -999., klTime = -999., deltaTime = -999., fitChi2 = -999.;
@@ -653,10 +756,20 @@ BOOST_AUTO_TEST_CASE(ks_tag_is_independent_of_three_pi0_signal)
   bool sawTriangleSix = false;
   std::vector<Int_t> *clusters = nullptr, *selected = nullptr, *triangleIndices = nullptr;
   std::vector<Double_t> *fitTrack = nullptr;
+  std::vector<Double_t> *pmpi0Pion = nullptr, *pmpi0Photon1 = nullptr, *pmpi0Photon2 = nullptr;
+  std::vector<Int_t> *pmpi0Indices = nullptr, *pmpi0Numbers = nullptr;
   tagTree->SetBranchAddress("nev", &nev);
   tagTree->SetBranchAddress("KL3Pi0PreselectionStatus", &pre);
   tagTree->SetBranchAddress("neutralSixGammaStatus", &six);
   tagTree->SetBranchAddress("tagCutsStatus", &tag);
+  tagTree->SetBranchAddress("KLPMpi0CandidateStatus", &pmpi0Candidate);
+  tagTree->SetBranchAddress("KLPMpi0TriangleStatus", &pmpi0Triangle);
+  tagTree->SetBranchAddress("KLPMpi0MissingStatus", &pmpi0Missing);
+  tagTree->SetBranchAddress("KLPMpi0TrianglePion", &pmpi0Pion);
+  tagTree->SetBranchAddress("KLPMpi0TrianglePhoton1", &pmpi0Photon1);
+  tagTree->SetBranchAddress("KLPMpi0TrianglePhoton2", &pmpi0Photon2);
+  tagTree->SetBranchAddress("KLPMpi0PhotonIndices", &pmpi0Indices);
+  tagTree->SetBranchAddress("KLPMpi0PhotonClusterNumbers", &pmpi0Numbers);
   tagTree->SetBranchAddress("pairSixPi0Status", &pairing);
   tagTree->SetBranchAddress("triangleSixStatus", &triangleSixStatus);
   tagTree->SetBranchAddress("threePi0FitStatus", &fitThreePi0Status);
@@ -683,6 +796,26 @@ BOOST_AUTO_TEST_CASE(ks_tag_is_independent_of_three_pi0_signal)
     tagTree->GetEntry(i);
     BOOST_CHECK_EQUAL(nev, i + 1);
     BOOST_CHECK_EQUAL(tag, 1);
+    if (pmpi0Triangle == 1)
+    {
+      BOOST_REQUIRE(pmpi0Pion); BOOST_REQUIRE(pmpi0Photon1); BOOST_REQUIRE(pmpi0Photon2);
+      BOOST_REQUIRE(pmpi0Indices); BOOST_REQUIRE(pmpi0Numbers); BOOST_REQUIRE(clusters);
+      BOOST_REQUIRE_EQUAL(pmpi0Pion->size(), 10);
+      BOOST_REQUIRE_EQUAL(pmpi0Photon1->size(), 4);
+      BOOST_REQUIRE_EQUAL(pmpi0Photon2->size(), 4);
+      BOOST_REQUIRE_EQUAL(pmpi0Indices->size(), 2);
+      BOOST_REQUIRE_EQUAL(pmpi0Numbers->size(), 2);
+      for (size_t j = 0; j < 2; ++j)
+        BOOST_CHECK_EQUAL(pmpi0Numbers->at(j), clusters->at(pmpi0Indices->at(j)));
+      BOOST_CHECK(std::all_of(pmpi0Pion->begin(), pmpi0Pion->end(),
+                              [](Double_t x) { return std::isfinite(x); }));
+    }
+    if (i == 5)
+    {
+      BOOST_CHECK_NE(pmpi0Candidate, 1);
+      BOOST_CHECK_EQUAL(pmpi0Missing, 0);
+      BOOST_CHECK_EQUAL(pmpi0Triangle, 1);
+    }
     BOOST_CHECK_EQUAL(pre, i < 2 ? 2 : 1);
     if (ksTimeStatus == 1 && klTimeStatus == 1)
       BOOST_CHECK_SMALL(deltaTime - (klTime - ksTime), 1e-10);

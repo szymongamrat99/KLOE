@@ -616,6 +616,35 @@ StageResult AnalysisSegments::ChargedQmiss(const ChargedCandidate &candidate, co
   return {StageStatus::PASSED, ErrorHandling::ErrorCodes::NO_ERROR};
 }
 
+StageResult AnalysisSegments::ChargedMomentumFromVertex(const ChargedCandidate &candidate,
+                                                       std::vector<Double_t> &kaon)
+{
+  kaon.clear();
+  if (candidate.stage.status != StageStatus::PASSED)
+    return {};
+  if (!finitePrefix(candidate.kaon, 9) || !finitePrefix(_baseKin.bhabha_vtx, 3))
+    return chargedError(_logger, ErrorHandling::ErrorCodes::RANGE, "Invalid charged flight direction");
+  ChargedCandidate direction = candidate;
+  for (size_t i = 0; i < 3; ++i)
+    direction.kaon[i] = candidate.kaon[6 + i] - _baseKin.bhabha_vtx[i];
+  const auto stage = ChargedBoost(direction, kaon);
+  if (stage.status != StageStatus::PASSED)
+    return stage;
+  const auto &beam = _baseKin.bhabha_mom;
+  const Double_t oppositeEnergy = beam[3] - kaon[3];
+  Double_t oppositeMass2 = oppositeEnergy * oppositeEnergy;
+  for (size_t i = 0; i < 3; ++i)
+    oppositeMass2 -= std::pow(beam[i] - kaon[i], 2);
+  const Double_t kaonMass2 = std::pow(PhysicsConstants::mK0, 2);
+  if (!std::isfinite(oppositeMass2) || oppositeEnergy <= 0. ||
+      std::abs(oppositeMass2 - kaonMass2) > 1e-8 * beam[3] * beam[3])
+  {
+    kaon.clear();
+    return chargedError(_logger, ErrorHandling::ErrorCodes::RANGE, "No physical two-kaon flight solution");
+  }
+  return stage;
+}
+
 ChargedFitResult AnalysisSegments::FitChargedPM(KLOE::PMKinFit &fit, const ChargedCandidate &candidate)
 {
   ChargedFitResult result;
@@ -1035,6 +1064,98 @@ TriangleSixResult AnalysisSegments::ReconstructTriangleSix(const StageResult &si
   result.kaon[5] = std::sqrt(mass2);
   if (!finitePrefix(result.kaon, 10))
     result.stage = chargedError(_logger, ErrorHandling::ErrorCodes::NAN_VAL, "Non-finite six-gamma vertex");
+  return result;
+}
+
+TriangleTwoResult AnalysisSegments::ReconstructTriangleTwo(const StageResult &clusters,
+                                                            const StageResult &boost,
+                                                            const std::vector<Double_t> &boosted,
+                                                            const StageResult &ipStage,
+                                                            const std::vector<Double_t> &ip)
+{
+  TriangleTwoResult result;
+  result.stage = ValidateTriangleInputs(clusters, boost, boosted, ipStage, ip);
+  if (result.stage.status != StageStatus::PASSED)
+    return result;
+  if (_baseKin.neutralCluList.size() < 2)
+  {
+    result.stage = {StageStatus::FAILED, ErrorHandling::ErrorCodes::NO_ERROR};
+    return result;
+  }
+  for (const Int_t cluster : _baseKin.neutralCluList)
+  {
+    if (cluster <= 0 ||
+        std::count(_baseKin.neutralCluList.begin(), _baseKin.neutralCluList.end(), cluster) != 1)
+    {
+      result.stage = chargedError(_logger, ErrorHandling::ErrorCodes::RANGE, "Invalid two-photon cluster number");
+      return result;
+    }
+    for (size_t component = 0; component < 5; ++component)
+      if (static_cast<size_t>(cluster) > _baseKin.cluster[component].size() ||
+          !std::isfinite(_baseKin.cluster[component][cluster - 1]))
+      {
+        result.stage = chargedError(_logger, ErrorHandling::ErrorCodes::RANGE, "Invalid two-photon cluster");
+        return result;
+      }
+    if (_baseKin.cluster[4][cluster - 1] <= 0.)
+    {
+      result.stage = chargedError(_logger, ErrorHandling::ErrorCodes::RANGE, "Invalid two-photon energy");
+      return result;
+    }
+  }
+
+  Double_t neutralMomentum[4];
+  for (size_t i = 0; i < 4; ++i)
+    neutralMomentum[i] = _baseKin.bhabha_mom[i] - boosted[i];
+  auto beam = _baseKin.bhabha_mom;
+  auto interactionPoint = ip;
+  bool found = false;
+  for (size_t first = 0; first + 1 < _baseKin.neutralCluList.size(); ++first)
+    for (size_t second = first + 1; second < _baseKin.neutralCluList.size(); ++second)
+    {
+      const Int_t numbers[2] = {_baseKin.neutralCluList[first], _baseKin.neutralCluList[second]};
+      Double_t pair[2][5] = {}, vertex[4] = {}, residuals[2] = {};
+      Double_t residualSum = 0., spread = 0.;
+      for (size_t i = 0; i < 2; ++i)
+        for (size_t j = 0; j < 5; ++j)
+          pair[i][j] = _baseKin.cluster[j][numbers[i] - 1];
+      const Int_t error = neu_triangle(&residualSum, &spread, pair, interactionPoint.data(), beam.data(),
+                                       neutralMomentum, vertex, residuals, _logger, 2);
+      if (error != 0 || (found && spread >= result.vertexSpread))
+        continue;
+      TriangleTwoResult candidate;
+      candidate.indices = {static_cast<Int_t>(first), static_cast<Int_t>(second)};
+      candidate.residuals.assign(residuals, residuals + 2);
+      candidate.residualSum = residualSum;
+      candidate.vertexSpread = spread;
+      candidate.pion.assign(10, 0.);
+      for (size_t i = 0; i < 2; ++i)
+      {
+        candidate.photons[i].resize(4);
+        neutral_mom(pair[i][0], pair[i][1], pair[i][2], pair[i][4], vertex, candidate.photons[i].data());
+        for (size_t j = 0; j < 4; ++j)
+          candidate.pion[j] += candidate.photons[i][j];
+      }
+      const double momentum2 = candidate.pion[0] * candidate.pion[0] +
+                               candidate.pion[1] * candidate.pion[1] +
+                               candidate.pion[2] * candidate.pion[2];
+      const double mass2 = candidate.pion[3] * candidate.pion[3] - momentum2;
+      if (!finitePrefix(candidate.photons[0], 4) || !finitePrefix(candidate.photons[1], 4) ||
+          !std::isfinite(mass2) || mass2 < 0.)
+      {
+        chargedError(_logger, ErrorHandling::ErrorCodes::NAN_VAL, "Invalid two-photon momentum or mass");
+        continue;
+      }
+      candidate.pion[4] = std::sqrt(momentum2);
+      candidate.pion[5] = std::sqrt(mass2);
+      for (size_t i = 0; i < 4; ++i)
+        candidate.pion[6 + i] = vertex[i];
+      candidate.stage = {StageStatus::PASSED, ErrorHandling::ErrorCodes::NO_ERROR};
+      result = std::move(candidate);
+      found = true;
+    }
+  if (!found)
+    result.stage = chargedError(_logger, ErrorHandling::ErrorCodes::TRIANGLE_REC, "Two-photon triangle failed");
   return result;
 }
 

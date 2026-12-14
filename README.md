@@ -71,8 +71,8 @@ Set `ANALYSIS_CONFIG_FILE=analysis_config_MC_ks_pm_tag.json`, enable
 menu. The active hypothesis must be `TAG_KS_PM`, with
 `DOUBLE_PICH_KL_CONTROL_SAMPLE_TAG` as its selection. The older
 `analysis_config_MC_ks_pm_tag_kl_3pi0.json` filename remains available as a
-configuration alias. This produces one tagged sample with both KL signal
-reconstruction pipelines, rather than separate charged and neutral samples.
+configuration alias. This produces one tagged sample with independent KL
+signal reconstruction pipelines, rather than separate output samples.
 
 The flow collects neutral clusters with energy >= 20 MeV, without imposing a
 minimum on the inclusive sample. `chargedVtxList` contains one-based vertex
@@ -80,7 +80,7 @@ indices with `QuaLv = ±1` and exactly two oppositely signed
 nonzero-curvature tracks; the input `QuaLv` branch is required. The tag needs
 at least one such vertex, reconstructs KS at the smallest 3D distance from
 the interaction point, and applies KS-only tag cuts. After a successful tag,
-both signal pipelines run independently:
+the signal pipelines run independently:
 
 * KL→π⁺π⁻ requires at least two listed charged vertices and reconstructs the
   best-mass remaining vertex, excluding the KS vertex. It then evaluates
@@ -88,6 +88,22 @@ both signal pipelines run independently:
 * KL→3π⁰ requires at least six unassociated clusters for its neutral
   preselection, chooses six for 6γ reconstruction, and then runs enabled
   pairings, triangles and fits.
+* KL→π⁺π⁻π⁰ reconstructs a charged candidate and a two-photon triangle
+  independently. Its preselection counts events with at least two charged
+  vertices and two unassociated clusters; it does not gate either calculation
+  or reject events. The charged vertex is chosen using the same best-ππ-mass
+  algorithm as KL→π⁺π⁻, which can bias this three-body channel when there are
+  multiple candidates. The independent KL momentum uses the Bhabha-to-KL
+  vertex direction and φ→KS KL two-body kinematics, not the track momenta.
+  The measured Bhabha four-vector uses `Broots` as its laboratory energy;
+  this differs from the private helper in `ConstraintsSignalChargedSeparate`,
+  which treats `Broots` as √s. The signed missing mass is calculated from
+  that KL four-momentum minus the two pion tracks, without a π⁰-mass cut.
+  The triangle uses the KL direction and velocity from `pφ - pKS(boost)`,
+  including the φ boost, and the KS-derived IP. It tries unassociated cluster
+  pairs and chooses the smallest energy-weighted vertex spread, not the π⁰
+  mass. This combinatorial choice and the charged-vertex choice need physics
+  validation; `triangleReconstruction` enables the triangle.
 
 Neither signal preselection, candidate reconstruction, nor signal cuts remove
 events from this inclusive `h1`; only the KS tag selection does. Signal cuts
