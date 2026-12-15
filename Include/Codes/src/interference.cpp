@@ -8,6 +8,9 @@
 #include <Math/Factory.h>
 #include <Math/Functor.h>
 #include <TRatioPlot.h>
+#include <TDecompChol.h>
+#include <TMatrixDSym.h>
+#include <TVectorD.h>
 
 #include <interference.h>
 
@@ -253,6 +256,17 @@ namespace KLOE
   {
     /////////////////////////////////////////////////////////////////////////////////////////////
     signal_event_weights_sum = 0.0;
+    const std::size_t nCorrections = propagateSignalCorrectionErrors ? signalCorrectionErrors.size() : 0;
+    std::vector<Double_t> dSum(nCorrections, 0.0), dIntegral(nCorrections, 0.0);
+    std::vector<Double_t> rawSignal(_bin_number, 0.0);
+    std::vector<std::vector<Double_t>> dSignal;
+    Double_t signalIntegral = 0.0;
+    if (propagateSignalCorrectionErrors)
+    {
+      if (signalCorrectionDerivatives.size() != signal_event_weights.size())
+        throw std::runtime_error("Signal correction derivatives do not match selected events");
+      dSignal.assign(_bin_number, std::vector<Double_t>(nCorrections, 0.0));
+    }
 
     for (const auto &name : KLOE::channName)
     {
@@ -266,12 +280,31 @@ namespace KLOE
       {
         if (ToLower(name.second) == "signal")
         {
-          double weight = fit_function(time_diff_gen[j], 0, xx) * signal_event_weights[j];
+          const double interferenceWeight = fit_function(time_diff_gen[j], 0, xx);
+          double weight = interferenceWeight * signal_event_weights[j];
           const Double_t dt_reco = time_diff[name.second][j];
-          if (!signal_norm_in_range_only || (dt_reco >= _x_min && dt_reco < _x_max))
+          const bool inNormRange = !signal_norm_in_range_only || (dt_reco >= _x_min && dt_reco < _x_max);
+          if (inNormRange)
             signal_event_weights_sum += signal_event_weights[j];
 
           _frac_tmp[name.second]->Fill(time_diff[name.second][j], weight); //! Filling Signal
+          if (propagateSignalCorrectionErrors)
+          {
+            const int bin = _frac_tmp[name.second]->FindFixBin(dt_reco);
+            for (const auto &derivative : signalCorrectionDerivatives[j])
+            {
+              const std::size_t k = derivative.parameter;
+              if (k >= nCorrections)
+                throw std::runtime_error("Invalid signal correction parameter index");
+              if (inNormRange)
+              {
+                dSum[k] += derivative.value;
+                dIntegral[k] += interferenceWeight * derivative.value;
+              }
+              if (bin >= 1 && bin <= static_cast<int>(_bin_number))
+                dSignal[bin - 1][k] += interferenceWeight * derivative.value;
+            }
+          }
         }
         else if (name.second == "Regeneration" && !regen_event_weights.empty())
         {
@@ -293,6 +326,10 @@ namespace KLOE
                                       : _frac_tmp[name.second]->Integral(0, _bin_number + 1);
         if (!std::isfinite(integral) || integral <= 0.0)
           throw std::runtime_error("Invalid signal integral in CP fit");
+        signalIntegral = integral;
+        if (propagateSignalCorrectionErrors)
+          for (UInt_t j = 0; j < _bin_number; ++j)
+            rawSignal[j] = _frac_tmp[name.second]->GetBinContent(j + 1);
         _frac_tmp[name.second]->Scale(signal_event_weights_sum / integral);
 
         for (UInt_t j = 0; j < _bin_number; j++)
@@ -377,13 +414,55 @@ namespace KLOE
       }
     }
 
+    if (propagateSignalCorrectionErrors)
+    {
+      signalCorrectionCovariance.assign(_bin_number, std::vector<Double_t>(_bin_number, 0.0));
+      std::vector<std::vector<Double_t>> jacobian(_bin_number, std::vector<Double_t>(nCorrections, 0.0));
+      const Double_t br = ApplyBrCorrection("Signal") ? BRCF.BRcorrectionFactors["Signal"] : 1.0;
+      for (UInt_t i = 0; i < _bin_number; ++i)
+      {
+        const Double_t dt = _frac_tmp["Signal"]->GetBinCenter(i + 1);
+        const Double_t scale = luminosity_factor * br * get_weight("Signal", dt, xx) * corr_vals[i];
+        for (std::size_t k = 0; k < nCorrections; ++k)
+          jacobian[i][k] = scale * (
+              signal_event_weights_sum / signalIntegral * dSignal[i][k] +
+              rawSignal[i] / signalIntegral * dSum[k] -
+              signal_event_weights_sum * rawSignal[i] / (signalIntegral * signalIntegral) * dIntegral[k]);
+      }
+      for (UInt_t i = 0; i < _bin_number; ++i)
+        for (UInt_t j = 0; j <= i; ++j)
+        {
+          Double_t covariance = 0.0;
+          for (std::size_t k = 0; k < nCorrections; ++k)
+            covariance += jacobian[i][k] * jacobian[j][k] *
+                          signalCorrectionErrors[k] * signalCorrectionErrors[k];
+          signalCorrectionCovariance[i][j] = covariance;
+          signalCorrectionCovariance[j][i] = covariance;
+        }
+    }
+
+    std::vector<Int_t> activeBins;
+    std::vector<Double_t> residuals(_bin_number, 0.0), variances(_bin_number, 0.0);
     for (Int_t i = 0; i < _bin_number; i++)
     {
       const Double_t variance = std::pow(e["Data"][i], 2) + e["MC sum"][i];
       const Double_t residual = b["Data"][i] - b["MC sum"][i];
-      if (variance > 0.0)
-        value += residual * residual / variance;
-      else if (variance != 0.0 || residual != 0.0)
+      const Double_t totalVariance = variance +
+          (propagateSignalCorrectionErrors ? signalCorrectionCovariance[i][i] : 0.0);
+      if (!std::isfinite(totalVariance) || totalVariance < 0.0 || !std::isfinite(residual))
+        throw std::runtime_error("Invalid variance in CP fit bin " + std::to_string(i + 1));
+      if (totalVariance > 0.0)
+      {
+        if (propagateSignalCorrectionErrors)
+        {
+          activeBins.push_back(i);
+          residuals[i] = residual;
+          variances[i] = variance;
+        }
+        else
+          value += residual * residual / variance;
+      }
+      else if (residual != 0.0)
         throw std::runtime_error("Invalid variance in CP fit bin " + std::to_string(i + 1));
 
       _frac_tmp["Data"]->SetBinContent(i + 1, b["Data"][i]);
@@ -391,6 +470,27 @@ namespace KLOE
 
       _frac_tmp["MC sum"]->SetBinContent(i + 1, b["MC sum"][i]);
       _frac_tmp["MC sum"]->SetBinError(i + 1, std::sqrt(e["MC sum"][i]));
+    }
+    if (propagateSignalCorrectionErrors && !activeBins.empty())
+    {
+      TMatrixDSym covariance(activeBins.size());
+      TVectorD residual(activeBins.size());
+      for (std::size_t i = 0; i < activeBins.size(); ++i)
+      {
+        residual[i] = residuals[activeBins[i]];
+        for (std::size_t j = 0; j <= i; ++j)
+        {
+          covariance(i, j) = signalCorrectionCovariance[activeBins[i]][activeBins[j]];
+          if (i == j)
+            covariance(i, j) += variances[activeBins[i]];
+          covariance(j, i) = covariance(i, j);
+        }
+      }
+      TDecompChol decomposition(covariance);
+      TVectorD solution(residual);
+      if (!decomposition.Decompose() || !decomposition.Solve(solution))
+        throw std::runtime_error("CP fit covariance matrix is not positive definite");
+      value = residual * solution;
     }
 
     for (const auto &name : KLOE::channName)

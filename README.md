@@ -417,8 +417,7 @@ without recompiling:
   histogram linear interpolation (`TH1::Interpolate`). Relative errors are
   always evaluated from the configured correction histogram. A correction
   spline evaluated outside its knot range (or at a non-finite coordinate)
-  contributes `1`; ratio spline behavior is unchanged. The current
-  `ks_pm` and `kl_pm` entries select their correction splines. The `ks_pm` and
+  contributes `1`; ratio spline behavior is unchanged. The `ks_pm` and
   `kl_pm` components are enabled by default; `ks_00` and `kl_00` are disabled
   until their correction files are available; ratio data is optional.
   Correction and ratio
@@ -430,6 +429,49 @@ without recompiling:
   reports the number of substituted components. `regenerationShapeCorrection.weightFunctionsFile`
   is relative to `Subanalysis/RegenerationAnalysis/results/` and also accepts
   absolute paths.
+- Set `useCorrectionBin: true` and `useCorrectionSpline: false` on a Signal
+  component to use the correction histogram bin content directly. With both
+  switches false the existing histogram interpolation is used; both true is
+  invalid. For a non-finite coordinate, underflow, overflow, or a non-positive
+  or non-finite bin content, the affected histogram factor is replaced by 1
+  (its ratio factor is retained). The same applies to a non-finite bin error
+  when an error limit or error propagation is enabled. Warnings and JSON
+  `signalWeights.invalidCorrectionReplacedByComponent` report the counts by
+  component and reason; `crossChannelMeanWeights.invalidCorrectionReplacedByComponent`
+  reports substitutions used for cross-channel means.
+- `eventWeights.propagateSignalCorrectionErrors` defaults to `false` when omitted. To enable
+  this first Signal-only implementation, enable Signal weights, select bin
+  lookup for every enabled Signal component, and disable both
+  `crossChannelMeanWeights` switches. It is supported in split mode only.
+  Histogram-bin errors are treated as independent, except that components
+  reading the same bin of the same ROOT histogram share one uncertainty.
+  Ratio splines, background corrections and regeneration-fit uncertainties
+  are fixed, not propagated. When the relative-error limit replaces a component
+  by 1, including due to an invalid bin, its derivative is zero. Set `signalMaxRelativeError` to `0` to disable
+  that substitution, rather than to request zero propagated uncertainty.
+  The fit propagates bin errors through the signal normalization and includes
+  their covariance between reconstructed delta-t bins in the chi-square.
+  This is a parameter-dependent generalized chi-square, not a Gaussian
+  likelihood with a log-determinant term. It can be more expensive than the
+  nominal fit. ROOT output next to the result JSON contains
+  `signal_corrected` (existing fitted-signal errors combined with correction
+  errors) and `signal_correction_covariance` (correction contribution only).
+  It also contains `signal_correction_sum` and `signal_correction_mean` versus
+  reconstructed delta-t, before interference, luminosity, BR and fit
+  normalization. The sum is `sum_e w_e`; its statistical variance is
+  `sum_e w_e^2`, and its correction variance is calculated by summing
+  derivatives for shared correction bins before squaring. The sum's error
+  combines those two contributions. The mean is the sum divided by the
+  unweighted event count; its error shows only the propagated correction
+  contribution, not the statistical uncertainty of the mean.
+  `signal_correction_entries` includes underflow and overflow counts, and
+  `signal_correction_sum_{stat_error,correction_error,total_error}` give the
+  individual absolute errors versus delta-t. The
+  `signal_correction_sum_error_distribution` histogram contains total errors
+  for populated, in-range bins only. Two PDFs show the sum and mean, and the
+  error components and their distribution. JSON
+  `signalCorrectionUncertainty` records the ROOT/PDF paths and uncertainty
+  assumption. These diagnostic histograms do not change the fit.
 - `eventWeights.crossChannelMeanWeights.threePi0FromKsPm` and
   `.semileptonicFromKs00` optionally multiply the existing 3pi0 and
   Semileptonic weights by the corresponding component's event-weighted mean

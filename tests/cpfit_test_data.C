@@ -4,6 +4,7 @@
 #include <TGraph.h>
 #include <TSpline.h>
 #include <TTree.h>
+#include <limits>
 #include <string>
 
 void cpfit_test_data(const char *directory)
@@ -83,6 +84,38 @@ void cpfit_test_data(const char *directory)
     ksPM.Write();
     klPM.Write();
     ks00.Write();
+    TH1D shape("shape_weights", "shape_weights", 10, -5, 5);
+    for (int i = 1; i <= 10; ++i)
+    {
+      shape.SetBinContent(i, 0.6 + 0.07 * i);
+      shape.SetBinError(i, i == 6 ? 0.2 : 0.0);
+    }
+    shape.Write();
+    TH1D shapeZero(shape);
+    shapeZero.SetName("shape_zero_weights");
+    for (int i = 1; i <= 10; ++i)
+      shapeZero.SetBinError(i, 0.0);
+    shapeZero.Write();
+    TH1D invalid("invalid_weights", "invalid_weights", 10, -5, 5);
+    for (int i = 1; i <= 10; ++i)
+    {
+      invalid.SetBinContent(i, 1.2);
+      invalid.SetBinError(i, 0.0);
+    }
+    invalid.SetBinContent(3, std::numeric_limits<double>::quiet_NaN());
+    invalid.SetBinContent(4, std::numeric_limits<double>::infinity());
+    invalid.SetBinContent(5, 0.0);
+    invalid.SetBinContent(6, -1.0);
+    invalid.SetBinError(7, std::numeric_limits<double>::quiet_NaN());
+    invalid.SetBinContent(8, 0.75);
+    invalid.Write();
+    TH1D narrow("narrow_weights", "narrow_weights", 2, -1, 1);
+    for (int i = 1; i <= 2; ++i)
+    {
+      narrow.SetBinContent(i, 0.8);
+      narrow.SetBinError(i, 0.01);
+    }
+    narrow.Write();
     const double splineX[] = {-5.0, 0.0, 5.0};
     const double ksPmCorrection[] = {0.5, 0.5, 0.5};
     const double klPmCorrection[] = {0.4, 0.4, 0.4};

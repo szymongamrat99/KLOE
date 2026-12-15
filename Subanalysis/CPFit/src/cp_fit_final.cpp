@@ -133,7 +133,7 @@ static json saveSignalWeightPlots(const std::vector<SignalWeightPlotEvent> &even
   }
 
   {
-    TCanvas canvas("signal_weight_distribution_canvas", "Signal correction weights", 900, 700);
+    TCanvas canvas("signal_weight_distribution_canvas", "Signal correction weights", 900, 900);
     total.SetLineColor(kBlack);
     chargedMode.SetLineColor(kBlue + 1);
     neutralMode.SetLineColor(kRed + 1);
@@ -152,11 +152,11 @@ static json saveSignalWeightPlots(const std::vector<SignalWeightPlotEvent> &even
     canvas.SaveAs(distributionPath.c_str());
   }
   {
-    TCanvas canvas("signal_weight_dt_canvas", "Signal correction versus delta t", 900, 700);
+    TCanvas canvas("signal_weight_dt_canvas", "Signal correction versus delta t", 900, 900);
     canvas.SetRightMargin(0.14);
     dtWeights.Draw("COLZ");
-    mean.SetLineColor(kRed + 1);
-    mean.SetMarkerColor(kRed + 1);
+    mean.SetLineColor(kBlack);
+    mean.SetMarkerColor(kBlack);
     mean.SetMarkerStyle(20);
     mean.Draw("E1 SAME");
     canvas.SaveAs(dtPath.c_str());
@@ -166,6 +166,171 @@ static json saveSignalWeightPlots(const std::vector<SignalWeightPlotEvent> &even
       throw std::runtime_error("Could not save signal weight plot: " + path);
 
   return {{"root", rootPath}, {"distribution", distributionPath}, {"deltaT", dtPath}};
+}
+
+static json saveSignalCorrectionUncertainty(KLOE::interference &event,
+                                            const std::string &outputPath,
+                                            int nBins, double xMin, double xMax)
+{
+  const boost::filesystem::path output(outputPath);
+  const std::string prefix = (output.parent_path() /
+      (output.stem().string() + "_signal_correction_uncertainty")).string();
+  const std::string rootPath = prefix + ".root";
+  const std::string correctionPath = prefix + "_correction.pdf";
+  const std::string errorsPath = prefix + "_errors.pdf";
+  for (const auto &path : {rootPath, correctionPath, errorsPath})
+    if (boost::filesystem::exists(path))
+      throw std::runtime_error("Signal correction uncertainty output already exists: " + path);
+
+  const auto &times = event.time_diff.at("Signal");
+  if (times.size() != event.signal_event_weights.size() ||
+      times.size() != event.signalCorrectionDerivatives.size())
+    throw std::runtime_error("Signal correction diagnostic inputs have inconsistent sizes");
+
+  TDirectory::TContext directoryContext;
+  TH1D sum("signal_correction_sum",
+           "Sum of signal correction weights;#Delta t_{boostlor} [#tau_{S}];Sum of weights",
+           nBins, xMin, xMax);
+  TH1D entries("signal_correction_entries",
+               "Selected signal events;#Delta t_{boostlor} [#tau_{S}];Events",
+               nBins, xMin, xMax);
+  TH1D mean("signal_correction_mean",
+            "Mean signal correction (correction uncertainty only);#Delta t_{boostlor} [#tau_{S}];Mean correction weight",
+            nBins, xMin, xMax);
+  TH1D statError("signal_correction_sum_stat_error",
+                 "Statistical uncertainty of sum;#Delta t_{boostlor} [#tau_{S}];Absolute uncertainty",
+                 nBins, xMin, xMax);
+  TH1D correctionError("signal_correction_sum_correction_error",
+                       "Correction uncertainty of sum;#Delta t_{boostlor} [#tau_{S}];Absolute uncertainty",
+                       nBins, xMin, xMax);
+  TH1D totalError("signal_correction_sum_total_error",
+                  "Total uncertainty of sum;#Delta t_{boostlor} [#tau_{S}];Absolute uncertainty",
+                  nBins, xMin, xMax);
+  for (TH1 *histogram : {&sum, &entries, &mean, &statError, &correctionError, &totalError})
+  {
+    histogram->SetDirectory(nullptr);
+    histogram->SetStats(false);
+  }
+  sum.Sumw2();
+  std::vector<std::vector<double>> derivatives(
+      nBins + 2, std::vector<double>(event.signalCorrectionErrors.size(), 0.0));
+  for (std::size_t i = 0; i < times.size(); ++i)
+  {
+    if (!std::isfinite(times[i]) || !std::isfinite(event.signal_event_weights[i]))
+      throw std::runtime_error("Non-finite signal correction diagnostic input");
+    const int bin = sum.FindFixBin(times[i]);
+    sum.Fill(times[i], event.signal_event_weights[i]);
+    entries.Fill(times[i]);
+    for (const auto &derivative : event.signalCorrectionDerivatives[i])
+      derivatives.at(bin).at(derivative.parameter) += derivative.value;
+  }
+
+  double maxError = 0.0;
+  for (int bin = 0; bin <= nBins + 1; ++bin)
+  {
+    double correctionVariance = 0.0;
+    for (std::size_t k = 0; k < event.signalCorrectionErrors.size(); ++k)
+      correctionVariance += std::pow(derivatives[bin][k] * event.signalCorrectionErrors[k], 2);
+    const double statistical = sum.GetBinError(bin);
+    const double correction = std::sqrt(correctionVariance);
+    const double total = std::hypot(statistical, correction);
+    if (!std::isfinite(total))
+      throw std::runtime_error("Non-finite signal correction diagnostic uncertainty");
+    sum.SetBinError(bin, total);
+    statError.SetBinContent(bin, statistical);
+    correctionError.SetBinContent(bin, correction);
+    totalError.SetBinContent(bin, total);
+    statError.SetBinError(bin, 0.0);
+    correctionError.SetBinError(bin, 0.0);
+    totalError.SetBinError(bin, 0.0);
+    const double count = entries.GetBinContent(bin);
+    if (count > 0.0)
+    {
+      mean.SetBinContent(bin, sum.GetBinContent(bin) / count);
+      mean.SetBinError(bin, correction / count);
+      if (bin >= 1 && bin <= nBins)
+        maxError = std::max(maxError, total);
+    }
+  }
+  TH1D errorDistribution("signal_correction_sum_error_distribution",
+                          "Total uncertainties of populated bins;Absolute uncertainty;Bins",
+                          50, 0.0, maxError > 0.0 ? 1.05 * maxError : 1.0);
+  errorDistribution.SetDirectory(nullptr);
+  errorDistribution.SetStats(false);
+  for (int bin = 1; bin <= nBins; ++bin)
+    if (entries.GetBinContent(bin) > 0.0)
+      errorDistribution.Fill(totalError.GetBinContent(bin));
+
+  TH1 *signal = event.getFracHistogram("Signal");
+  std::unique_ptr<TH1> corrected(dynamic_cast<TH1 *>(signal->Clone("signal_corrected")));
+  if (!corrected)
+    throw std::runtime_error("Could not clone fitted signal histogram");
+  corrected->SetDirectory(nullptr);
+  TH2D covariance("signal_correction_covariance",
+                  "Signal correction covariance;#Delta t_{boostlor};#Delta t_{boostlor}",
+                  nBins, xMin, xMax, nBins, xMin, xMax);
+  covariance.SetDirectory(nullptr);
+  for (int i = 0; i < nBins; ++i)
+  {
+    const double fittedError = signal->GetBinError(i + 1);
+    corrected->SetBinError(i + 1, std::sqrt(fittedError * fittedError +
+                                             event.signalCorrectionCovariance.at(i).at(i)));
+    for (int j = 0; j < nBins; ++j)
+      covariance.SetBinContent(i + 1, j + 1, event.signalCorrectionCovariance.at(i).at(j));
+  }
+  {
+    TFile file(rootPath.c_str(), "CREATE");
+    if (file.IsZombie())
+      throw std::runtime_error("Could not create signal correction uncertainty file: " + rootPath);
+    for (TH1 *histogram : std::array<TH1 *, 9>{corrected.get(), &covariance, &sum, &entries, &mean,
+                                                &statError, &correctionError, &totalError, &errorDistribution})
+      if (histogram->Write() <= 0)
+        throw std::runtime_error("Could not write signal correction uncertainty file: " + rootPath);
+    file.Close();
+    if (file.TestBit(TFile::kWriteError))
+      throw std::runtime_error("Could not finish signal correction uncertainty file: " + rootPath);
+  }
+  {
+    TCanvas canvas("signal_correction_canvas", "Signal correction", 900, 900);
+    canvas.Divide(1, 2);
+    canvas.cd(1);
+    sum.SetMarkerStyle(20);
+    sum.Draw("E1");
+    canvas.cd(2);
+    mean.SetMarkerStyle(20);
+    mean.Draw("E1");
+    canvas.SaveAs(correctionPath.c_str());
+  }
+  {
+    TCanvas canvas("signal_correction_errors_canvas", "Signal correction uncertainties", 900, 900);
+    canvas.Divide(1, 2);
+    canvas.cd(1);
+    totalError.SetLineColor(kBlack);
+    statError.SetLineColor(kBlue + 1);
+    correctionError.SetLineColor(kRed + 1);
+    totalError.SetLineWidth(2);
+    statError.SetLineWidth(2);
+    correctionError.SetLineWidth(2);
+    totalError.SetMinimum(0.0);
+    if (maxError > 0.0)
+      totalError.SetMaximum(1.15 * maxError);
+    totalError.Draw("HIST");
+    statError.Draw("HIST SAME");
+    correctionError.Draw("HIST SAME");
+    TLegend legend(0.65, 0.7, 0.88, 0.88);
+    legend.AddEntry(&totalError, "Total", "l");
+    legend.AddEntry(&statError, "Statistical", "l");
+    legend.AddEntry(&correctionError, "Correction", "l");
+    legend.Draw();
+    canvas.cd(2);
+    errorDistribution.Draw("HIST");
+    canvas.SaveAs(errorsPath.c_str());
+  }
+  for (const auto &path : {correctionPath, errorsPath})
+    if (!boost::filesystem::is_regular_file(path) || boost::filesystem::file_size(path) == 0)
+      throw std::runtime_error("Could not save signal correction uncertainty plot: " + path);
+  return {{"root", rootPath}, {"correction", correctionPath}, {"errors", errorsPath},
+          {"assumption", "independent histogram bins"}};
 }
 
 static int cp_fit_execute(TChain &chain, TString mode, bool check_corr, KLOE::pm00 &Obj,
@@ -194,6 +359,8 @@ static int cp_fit_execute(TChain &chain, TString mode, bool check_corr, KLOE::pm
 
   FitSetter setter(config_path);
   FitConfig cfg = setter.getFitConfig();
+  if (cfg.eventWeights.propagateSignalCorrectionErrors && mode != "split")
+    throw std::runtime_error("Signal correction error propagation is only available in split mode");
   const json diagnosticsConfig = setter.getRawConfig().value("diagnostics", json::object());
   const json weightPlotConfig = diagnosticsConfig.value("signalWeightPlots", json::object());
   const bool plotSignalWeights = weightPlotConfig.value("enabled", false);
@@ -234,9 +401,13 @@ static int cp_fit_execute(TChain &chain, TString mode, bool check_corr, KLOE::pm
     std::unique_ptr<TSpline3> correctionSpline;
     std::unique_ptr<TSpline3> ratio;
     bool useCorrectionSpline = false;
+    bool useCorrectionBin = false;
     bool applyToSignal = false;
+    std::vector<std::size_t> correctionParameters;
   };
   std::map<std::string, SignalWeightObjects> signalWeightObjects;
+  std::vector<double> signalCorrectionErrors;
+  std::map<std::pair<std::string, std::string>, std::vector<std::size_t>> correctionParameters;
   const bool needsKsPmMean = cfg.eventWeights.scaleThreePi0ByKsPmMean;
   const bool needsKs00Mean = cfg.eventWeights.scaleSemileptonicByKs00Mean;
   const auto resolveCPFitPath = [](const std::string &configuredPath)
@@ -254,6 +425,7 @@ static int cp_fit_execute(TChain &chain, TString mode, bool check_corr, KLOE::pm
 
     SignalWeightObjects objects;
     objects.useCorrectionSpline = component.second.useCorrectionSpline;
+    objects.useCorrectionBin = component.second.useCorrectionBin;
     objects.applyToSignal = cfg.eventWeights.applySignal && component.second.enabled;
     const std::string correctionPath = resolveCPFitPath(component.second.correctionFile);
     {
@@ -270,6 +442,29 @@ static int cp_fit_execute(TChain &chain, TString mode, bool check_corr, KLOE::pm
       if (!objects.correction)
         throw std::runtime_error("Could not clone signal correction histogram for " + component.first);
       objects.correction->SetDirectory(nullptr);
+      if (cfg.eventWeights.propagateSignalCorrectionErrors && objects.applyToSignal)
+      {
+        const auto key = std::make_pair(boost::filesystem::canonical(correctionPath).string(),
+                                        component.second.correctionHistogram);
+        auto found = correctionParameters.find(key);
+        if (found == correctionParameters.end())
+        {
+          std::vector<std::size_t> indices;
+          for (int bin = 1; bin <= objects.correction->GetNbinsX(); ++bin)
+          {
+            const double error = objects.correction->GetBinError(bin);
+            if (!std::isfinite(error) || error < 0.0)
+            {
+              indices.push_back(std::numeric_limits<std::size_t>::max());
+              continue;
+            }
+            indices.push_back(signalCorrectionErrors.size());
+            signalCorrectionErrors.push_back(error);
+          }
+          found = correctionParameters.emplace(key, std::move(indices)).first;
+        }
+        objects.correctionParameters = found->second;
+      }
       if (component.second.useCorrectionSpline)
       {
         TSpline3 *spline = dynamic_cast<TSpline3 *>(correctionFile->Get(component.second.correctionSpline.c_str()));
@@ -417,6 +612,8 @@ static int cp_fit_execute(TChain &chain, TString mode, bool check_corr, KLOE::pm
           throw std::runtime_error("Unknown channel in branchingRatioCorrection: " + it.key());
   }
   event.signal_norm_in_range_only = setter.getRawConfig().value("signalNormalizationInRangeOnly", false);
+  event.propagateSignalCorrectionErrors = cfg.eventWeights.propagateSignalCorrectionErrors;
+  event.signalCorrectionErrors = std::move(signalCorrectionErrors);
 
   // -------------------------------------------------------------------------
   // Zewnętrzne stałe skalujące histogram regeneracji (per split).
@@ -545,21 +742,54 @@ static int cp_fit_execute(TChain &chain, TString mode, bool check_corr, KLOE::pm
   size_t signalInvalidWeightCount = 0, signalOutsideRadiusCount = 0, signalLargeErrorCount = 0;
   std::map<std::string, size_t> signalLargeErrorCountByComponent;
   std::map<std::string, size_t> crossChannelMeanErrorCountByComponent;
+  std::map<std::string, std::map<std::string, size_t>> signalInvalidCorrectionCounts;
+  std::map<std::string, std::map<std::string, size_t>> crossChannelInvalidCorrectionCounts;
   double threePi0KsPmMeanWeightSum = 0.0, semileptonicKs00MeanWeightSum = 0.0;
   size_t threePi0MeanSampleCount = 0, semileptonicMeanSampleCount = 0;
   std::map<std::string, double> crossChannelMeanWeights;
+  struct CorrectionEvaluation
+  {
+    double value;
+    int bin;
+    const char *invalidReason;
+  };
+  const auto evaluateCorrection = [&cfg](const SignalWeightObjects &component, double dt) -> CorrectionEvaluation
+  {
+    if (component.useCorrectionSpline)
+      return {evaluateCorrectionSpline(*component.correctionSpline, dt), -1, nullptr};
+    if (!component.useCorrectionBin)
+      return {component.correction->Interpolate(dt), -1, nullptr};
+    if (!std::isfinite(dt))
+      return {1.0, -1, "nonFiniteCoordinate"};
+    const int bin = component.correction->FindFixBin(dt);
+    if (bin < 1 || bin > component.correction->GetNbinsX())
+      return {1.0, bin, "outsideHistogram"};
+    const double value = component.correction->GetBinContent(bin);
+    if (!std::isfinite(value) || value <= 0.0)
+      return {1.0, bin, "invalidBinContent"};
+    if (cfg.eventWeights.propagateSignalCorrectionErrors ||
+        cfg.eventWeights.signalMaxRelativeError > 0.0)
+    {
+      const double error = component.correction->GetBinError(bin);
+      if (!std::isfinite(error) || error < 0.0)
+        return {1.0, bin, "invalidBinError"};
+    }
+    return {value, bin, nullptr};
+  };
   const auto evaluateCrossChannelMeanWeight =
-      [&signalWeightObjects, &cfg, &crossChannelMeanErrorCountByComponent](
+      [&signalWeightObjects, &cfg, &crossChannelMeanErrorCountByComponent,
+       &crossChannelInvalidCorrectionCounts, &evaluateCorrection](
           const std::string &name, double dttri, double rCharged)
   {
     const auto component = signalWeightObjects.find(name);
     if (component == signalWeightObjects.end())
       throw std::runtime_error("Signal weight component is not loaded for cross-channel mean: " + name);
-    double correction = component->second.useCorrectionSpline
-                            ? evaluateCorrectionSpline(*component->second.correctionSpline, dttri)
-                            : component->second.correction->Interpolate(dttri);
+    const auto lookup = evaluateCorrection(component->second, dttri);
+    double correction = lookup.value;
+    if (lookup.invalidReason)
+      ++crossChannelInvalidCorrectionCounts[name][lookup.invalidReason];
     const double ratio = component->second.ratio ? component->second.ratio->Eval(rCharged) : 1.0;
-    if (cfg.eventWeights.signalMaxRelativeError > 0.0)
+    if (!lookup.invalidReason && cfg.eventWeights.signalMaxRelativeError > 0.0)
     {
       const int bin = component->second.correction->FindFixBin(dttri);
       const double content = component->second.correction->GetBinContent(bin);
@@ -698,12 +928,14 @@ static int cp_fit_execute(TChain &chain, TString mode, bool check_corr, KLOE::pm
           double weight = 1.0;
           double chargedModeWeight = 1.0, neutralModeWeight = 1.0;
           bool usedComponents = false;
+          std::vector<KLOE::interference::SignalCorrectionDerivative> derivatives;
           if (cfg.eventWeights.applySignal)
           {
             double chargedModeSum = 0.0, neutralModeSum = 0.0;
             bool hasChargedMode = false, hasNeutralMode = false;
             bool hasAppliedComponent = false;
             bool hasExcessiveRelativeError = false;
+            std::vector<KLOE::interference::SignalCorrectionDerivative> chargedDerivatives, neutralDerivatives;
             const double rCharged = std::sqrt(std::pow(Kchrec[6] - ip[0], 2) +
                                               std::pow(Kchrec[7] - ip[1], 2) +
                                               std::pow(Kchrec[8] - ip[2], 2));
@@ -714,17 +946,19 @@ static int cp_fit_execute(TChain &chain, TString mode, bool check_corr, KLOE::pm
             {
               if (!component.second.applyToSignal)
                 continue;
-              double correction = component.second.useCorrectionSpline
-                                      ? evaluateCorrectionSpline(*component.second.correctionSpline, Dttri)
-                                      : component.second.correction->Interpolate(Dttri);
+              const auto lookup = evaluateCorrection(component.second, Dttri);
+              double correction = lookup.value;
               double ratio = 1.0;
+              bool substituted = lookup.invalidReason != nullptr;
+              if (substituted)
+                ++signalInvalidCorrectionCounts[component.first][lookup.invalidReason];
               
               if (component.first == "ks_pm" || component.first == "kl_pm")
                 ratio = component.second.ratio ? component.second.ratio->Eval(rCharged) : 1.0;
               if (component.first == "ks_00" || component.first == "kl_00")
                 ratio = component.second.ratio ? component.second.ratio->Eval(rNeutral) : 1.0;
 
-              if (cfg.eventWeights.signalMaxRelativeError > 0.0)
+              if (!substituted && cfg.eventWeights.signalMaxRelativeError > 0.0)
               {
                 const int weightBin = component.second.correction->FindFixBin(Dttri);
                 const double binContent = component.second.correction->GetBinContent(weightBin);
@@ -737,12 +971,22 @@ static int cp_fit_execute(TChain &chain, TString mode, bool check_corr, KLOE::pm
                     relativeError > cfg.eventWeights.signalMaxRelativeError)
                 {
                   correction = 1.0;
+                  substituted = true;
                   hasExcessiveRelativeError = true;
                   ++signalLargeErrorCountByComponent[component.first];
                 }
               }
 
               const double componentWeight = ratio * correction;
+              if (cfg.eventWeights.propagateSignalCorrectionErrors && !substituted)
+              {
+                const auto parameter = component.second.correctionParameters.at(lookup.bin - 1);
+                if (parameter == std::numeric_limits<std::size_t>::max())
+                  throw std::runtime_error("Invalid signal correction error parameter");
+                auto &modeDerivatives = (component.first == "ks_pm" || component.first == "kl_pm")
+                                            ? chargedDerivatives : neutralDerivatives;
+                modeDerivatives.push_back({parameter, ratio});
+              }
               if (component.second.applyToSignal)
               {
                 hasAppliedComponent = true;
@@ -781,10 +1025,22 @@ static int cp_fit_execute(TChain &chain, TString mode, bool check_corr, KLOE::pm
             {
               weight = composedWeight;
               usedComponents = true;
+              for (auto derivative : chargedDerivatives)
+              {
+                derivative.value *= neutralModeWeight;
+                derivatives.push_back(derivative);
+              }
+              for (auto derivative : neutralDerivatives)
+              {
+                derivative.value *= chargedModeWeight;
+                derivatives.push_back(derivative);
+              }
             }
           }
 
           event.signal_event_weights.push_back(weight);
+          if (cfg.eventWeights.propagateSignalCorrectionErrors)
+            event.signalCorrectionDerivatives.push_back(std::move(derivatives));
           if (plotSignalWeights)
           {
             if (!usedComponents)
@@ -824,7 +1080,7 @@ static int cp_fit_execute(TChain &chain, TString mode, bool check_corr, KLOE::pm
                                               std::pow(Kchrec[7] - ip[1], 2) +
                                               std::pow(Kchrec[8] - ip[2], 2));
 
-            double tmpWeight = evaluateCrossChannelMeanWeight("ks_pm", Dttri, rCharged) <= 1.0 ? evaluateCrossChannelMeanWeight("ks_pm", Dttri, rCharged) : 1.0;
+            double tmpWeight = std::min(evaluateCrossChannelMeanWeight("ks_pm", Dttri, rCharged), 1.0);
             threePi0KsPmMeanWeightSum += tmpWeight;
             ++threePi0MeanSampleCount;
           }
@@ -915,6 +1171,16 @@ static int cp_fit_execute(TChain &chain, TString mode, bool check_corr, KLOE::pm
   for (const auto &component : signalLargeErrorCountByComponent)
     std::cout << ", " << component.first << "=" << component.second;
   std::cout << std::endl;
+  const auto reportInvalidCorrections = [](const char *context,
+      const std::map<std::string, std::map<std::string, size_t>> &counts)
+  {
+    for (const auto &component : counts)
+      for (const auto &reason : component.second)
+        std::cerr << "WARNING: " << context << " correction " << component.first
+                  << " replaced by 1: " << reason.first << "=" << reason.second << std::endl;
+  };
+  reportInvalidCorrections("Signal", signalInvalidCorrectionCounts);
+  reportInvalidCorrections("Cross-channel mean", crossChannelInvalidCorrectionCounts);
 
   const bool fitSucceeded = minimum->Minimize();
   if (!fitSucceeded || minimum->Status() != 0)
@@ -965,6 +1231,9 @@ static int cp_fit_execute(TChain &chain, TString mode, bool check_corr, KLOE::pm
     result["fit"]["success"] = fitSucceeded;
     result["fit"]["status"] = minimum->Status();
     result["fit"]["chi2"] = chi2;
+    if (cfg.eventWeights.propagateSignalCorrectionErrors)
+      result["signalCorrectionUncertainty"] =
+          saveSignalCorrectionUncertainty(event, output_path, nbins, x_min, x_max);
     result["fit"]["parameters"] = json::object();
     for (const auto &pm : param_index_map)
     {
@@ -1113,11 +1382,14 @@ static int cp_fit_execute(TChain &chain, TString mode, bool check_corr, KLOE::pm
     result["signalWeights"]["outsideRadiusReplaced"] = signalOutsideRadiusCount;
     result["signalWeights"]["largeRelativeErrorReplaced"] = signalLargeErrorCount;
     result["signalWeights"]["largeRelativeErrorReplacedByComponent"] = signalLargeErrorCountByComponent;
+    result["signalWeights"]["invalidCorrectionReplacedByComponent"] = signalInvalidCorrectionCounts;
     if (plotSignalWeights)
       result["signalWeights"]["plots"] = signalWeightPlotOutputs;
     result["crossChannelMeanWeights"]["values"] = crossChannelMeanWeights;
     result["crossChannelMeanWeights"]["relativeErrorReplacementsByComponent"] =
         crossChannelMeanErrorCountByComponent;
+    result["crossChannelMeanWeights"]["invalidCorrectionReplacedByComponent"] =
+        crossChannelInvalidCorrectionCounts;
     result["signalWeights"]["mean"] = event.signal_event_weights.empty()
                                             ? json(nullptr)
                                             : json(sumWeights / event.signal_event_weights.size());

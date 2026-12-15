@@ -83,6 +83,7 @@ struct EventWeightConfig
     std::string correctionHistogram;
     std::string correctionSpline;
     bool useCorrectionSpline = false;
+    bool useCorrectionBin = false;
     std::string ratioFile;
     std::string ratioSpline;
   };
@@ -91,6 +92,7 @@ struct EventWeightConfig
   bool applySemileptonic = true;
   bool applyThreePi0 = true;
   bool applyRegeneration = true;
+  bool propagateSignalCorrectionErrors = false;
   bool scaleThreePi0ByKsPmMean = false;
   bool scaleSemileptonicByKs00Mean = false;
   std::map<std::string, SignalComponent> signalComponents;
@@ -224,6 +226,8 @@ public:
       fitConfig.eventWeights.applySemileptonic = applyWeights.at("semileptonic").get<bool>();
       fitConfig.eventWeights.applyThreePi0 = applyWeights.at("threePi0").get<bool>();
       fitConfig.eventWeights.applyRegeneration = applyWeights.at("regeneration").get<bool>();
+      fitConfig.eventWeights.propagateSignalCorrectionErrors =
+          weights.value("propagateSignalCorrectionErrors", false);
       const auto meanWeights = weights.value("crossChannelMeanWeights", json::object());
       fitConfig.eventWeights.scaleThreePi0ByKsPmMean =
           meanWeights.value("threePi0FromKsPm", false);
@@ -242,6 +246,7 @@ public:
           component.correctionHistogram = entry.value("correctionHistogram", "");
           component.correctionSpline = entry.value("correctionSpline", "");
           component.useCorrectionSpline = entry.value("useCorrectionSpline", false);
+          component.useCorrectionBin = entry.value("useCorrectionBin", false);
           component.ratioFile = entry.value("ratioFile", "");
           component.ratioSpline = entry.value("ratioSpline", "");
         }
@@ -308,6 +313,8 @@ public:
       throw std::runtime_error("ERROR: Invalid event weight settings");
     for (const auto &component : fitConfig.eventWeights.signalComponents)
     {
+      if (component.second.useCorrectionSpline && component.second.useCorrectionBin)
+        throw std::runtime_error("Signal correction cannot use both spline and bin: " + component.first);
       const bool required = component.second.enabled ||
                             (component.first == "ks_pm" && fitConfig.eventWeights.scaleThreePi0ByKsPmMean) ||
                             (component.first == "ks_00" && fitConfig.eventWeights.scaleSemileptonicByKs00Mean);
@@ -318,6 +325,24 @@ public:
                                  component.first);
       if (required && !component.second.ratioFile.empty() && component.second.ratioSpline.empty())
         throw std::runtime_error("ERROR: Signal ratio spline name is missing for component: " + component.first);
+    }
+    if (fitConfig.eventWeights.propagateSignalCorrectionErrors)
+    {
+      if (!fitConfig.eventWeights.applySignal)
+        throw std::runtime_error("Signal correction error propagation requires signal weights");
+      if (fitConfig.eventWeights.scaleThreePi0ByKsPmMean ||
+          fitConfig.eventWeights.scaleSemileptonicByKs00Mean)
+        throw std::runtime_error("Signal correction error propagation does not yet support cross-channel mean weights");
+      bool hasEnabledComponent = false;
+      for (const auto &component : fitConfig.eventWeights.signalComponents)
+        if (component.second.enabled)
+        {
+          hasEnabledComponent = true;
+          if (!component.second.useCorrectionBin)
+            throw std::runtime_error("Signal correction error propagation requires bin lookup for " + component.first);
+        }
+      if (!hasEnabledComponent)
+        throw std::runtime_error("Signal correction error propagation requires an enabled component");
     }
     if (!std::isfinite(fitConfig.regenerationExclusion.beamPipeBoundary) ||
         fitConfig.regenerationExclusion.beamPipeBoundary < 0 ||

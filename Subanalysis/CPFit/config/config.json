@@ -70,6 +70,7 @@
     }
   },
   "eventWeights": {
+    "propagateSignalCorrectionErrors": true,
     "apply": {
       "signal": true,
       "semileptonic": true,
@@ -77,8 +78,8 @@
       "regeneration": true
     },
     "crossChannelMeanWeights": {
-      "threePi0FromKsPm": true,
-      "semileptonicFromKs00": true
+      "threePi0FromKsPm": false,
+      "semileptonicFromKs00": false
     },
     "signalComponents": {
       "ks_pm": {
@@ -86,7 +87,8 @@
         "correctionFile": "config/efficiency_purity_plots/k_pm_correction_factors.root",
         "correctionHistogram": "correction_factors/h0_distribution_rebinned",
         "correctionSpline": "correction_factors/h0_spline3_0",
-        "useCorrectionSpline": true,
+        "useCorrectionSpline": false,
+        "useCorrectionBin": true,
         "ratioFile": "config/efficiency_purity_plots/k_pm_correction_weights.root",
         "ratioSpline": "spline_1"
       },
@@ -95,16 +97,18 @@
         "correctionFile": "config/efficiency_purity_plots/k_pm_correction_factors.root",
         "correctionHistogram": "correction_factors/h1_distribution_rebinned",
         "correctionSpline": "correction_factors/h1_spline3_0",
-        "useCorrectionSpline": true,
+        "useCorrectionSpline": false,
+        "useCorrectionBin": true,
         "ratioFile": "config/efficiency_purity_plots/k_pm_correction_weights.root",
         "ratioSpline": "spline_2"
       },
       "ks_00": {
-        "enabled": true,
+        "enabled": false,
         "correctionFile": "config/efficiency_purity_plots/k_00_correction_factors.root",
         "correctionHistogram": "correction_factors/h0_distribution_rebinned",
         "correctionSpline": "correction_factors/h0_spline3_0",
-        "useCorrectionSpline": true,
+        "useCorrectionSpline": false,
+        "useCorrectionBin": true,
         "ratioFile": "",
         "ratioSpline": ""
       },
@@ -114,6 +118,7 @@
         "correctionHistogram": "",
         "correctionSpline": "",
         "useCorrectionSpline": false,
+        "useCorrectionBin": false,
         "ratioFile": "",
         "ratioSpline": ""
       }
